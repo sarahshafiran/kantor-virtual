@@ -163,7 +163,9 @@ export function buildOffice(s: Snapshot): Office {
       bubble = q.resetAt ? (past ? "Quota back · resuming soon" : `On a break · quota resets ${fmtTime(new Date(q.resetAt))}`) : "On a break · AI quota used up";
     }
     else if (active) { state = "working"; const ai = issueById.get(active.issue_id || ""); bubble = "Working on: " + (ai ? friendlyTitle(ai) : "a task"); }
-    else if (last?.status === "failed" && Date.now() - Date.parse(last.created_at) < 86400000 * 3) { state = "failed"; bubble = "Failed: " + shortError(last.error); }
+    // A failure only counts while its task is still open; once you close or finish the task, the desk is back to normal.
+    else if (last?.status === "failed" && Date.now() - Date.parse(last.created_at) < 86400000 * 3
+      && (!last.issue_id || !/^(done|cancelled|canceled)$/.test(issueById.get(last.issue_id)?.status ?? "done"))) { state = "failed"; bubble = "Failed: " + shortError(last.error); }
     else if (review.length) { state = "review"; bubble = `Waiting for your review (${review.length})`; }
     else if (ready.length) { state = "ready"; bubble = `Ready for ${ready.length} task${ready.length > 1 ? "s" : ""}`; }
     else {
