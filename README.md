@@ -23,7 +23,7 @@ A playful, pixel-style office for your [Multica](https://multica.ai) workspace. 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["👩‍💼 People<br/>brief, review, approve"]
     subgraph VO["🏢 Virtual Office (runs on your laptop)"]
         O["Office · Task Board · Team<br/>live picture of all work"]
