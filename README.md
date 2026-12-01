@@ -11,6 +11,10 @@ A playful, pixel-style office for your [Multica](https://multica.ai) workspace. 
 - **Everything in one place.** Answering an agent, approving work, stopping a stuck run, or closing the office for a holiday all happen in the app. No terminal and no issue codes.
 - **Quality rules built into every agent.** Agents agree on an outline before big decks or reports, use real evidence such as screenshots, and end each task with a short summary and clear questions.
 
+## A 25-second tour
+
+![Walkthrough: the office, needs attention, a task with its summary and answer cards, the task board and the team](docs/walkthrough.gif)
+
 ## Screenshots
 
 | | |
