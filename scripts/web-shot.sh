@@ -10,6 +10,6 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PROFILE="$(cd "$(dirname "$0")/.." && pwd)/data/shot-profile"
 mkdir -p "$PROFILE" "$(dirname "$OUT")"
 UA=""; [ "$W" -lt 600 ] && UA="--user-agent=Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-"$CHROME" --headless=new --user-data-dir="$PROFILE" --disable-gpu --hide-scrollbars --lang=id-ID,en \
+"$CHROME" --headless=new --user-data-dir="$PROFILE" --use-mock-keychain --password-store=basic --disable-gpu --hide-scrollbars --lang=id-ID,en \
   --window-size="$W,$H" --virtual-time-budget=10000 ${UA:+"$UA"} --screenshot="$OUT" "$URL" >/dev/null 2>&1 || true
 if [ -s "$OUT" ]; then echo "saved $OUT"; else echo "failed: no screenshot for $URL" >&2; exit 1; fi
