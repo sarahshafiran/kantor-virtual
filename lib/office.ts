@@ -17,7 +17,7 @@ export type Room = { id: string; name: string; icon: string | null; progress: st
 export type RunView = { id: string; issueId: string | null; ws: string; agent: string; status: string; when: string; error: string | null; issueTitle: string | null; url: string | null };
 export type Office = {
   workspace: string; workspaceId: string; workspaceSlug: string; today: string; updatedAt: string; open: boolean;
-  switchOpen: boolean; parked: number; changedBy: string | null;
+  switchOpen: boolean; parked: number; changedBy: string | null; pausedSchedules: string[];
   alerts: string[];
   seen: Record<string, string>;
   runtimes: { id: string; name: string; owner: string | null; provider: string; online: boolean; lastSeen: string; quotaReset: string | null; quotaOut: boolean }[];
@@ -230,6 +230,8 @@ export function buildOffice(s: Snapshot): Office {
     open: s.runtimes.some(r => r.status === "online"),
     switchOpen, parked: s.issues.filter(i => (i.metadata ?? {}).kantor_parked && i.status === "backlog").length,
     changedBy: s.kantor.changedBy ?? null,
+    // Paused schedules while the office is open: nothing will remind the member, so the switch offers to turn them back on.
+    pausedSchedules: switchOpen ? s.schedules.filter(a => a.status === "paused").map(a => a.title) : [],
     alerts: loginAlerts(s),
     seen: s.seen ?? {},
     runtimes: s.runtimes.map(r => {

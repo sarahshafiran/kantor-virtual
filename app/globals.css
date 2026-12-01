@@ -988,3 +988,4 @@ svg.px{display:inline-block;vertical-align:-0.22em;flex:none;image-rendering:pix
 .tg-step{margin:0;font-size:13px}
 .runfix{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
 .runfix .hint{flex:1;min-width:180px}
+.btn.schedpaused{background:var(--attn-soft)}

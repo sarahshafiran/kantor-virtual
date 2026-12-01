@@ -264,7 +264,7 @@ export default function OfficeView({ office, attention, people, seen, meId }: { 
         <div className="wrap hbar">
           <div className="brand"><h1><Px name="office" /> Office</h1><p className="pdesc">Who&apos;s doing what, right now.</p></div>
           <div className="chiprow">
-            <OfficeSwitch key={office.workspaceId + String(office.switchOpen)} ws={office.workspaceId} name={office.workspace} switchOpen={office.switchOpen} laptopOn={office.open} parked={office.parked}
+            <OfficeSwitch key={office.workspaceId + String(office.switchOpen)} ws={office.workspaceId} name={office.workspace} switchOpen={office.switchOpen} laptopOn={office.open} parked={office.parked} pausedSchedules={office.pausedSchedules ?? []}
               onDone={msg => { setToast(msg); refresh(); }} />
             <span className="hgroup" aria-label="Team">
               {people.map(p => <Presence key={p} name={p} at={seen[p]} />)}

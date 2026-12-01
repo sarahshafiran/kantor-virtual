@@ -4,8 +4,8 @@ import type { Plan } from "@/lib/office-control";
 import { Px, PxText } from "./pixel-icon";
 
 /** Open/close the office for one workspace, with a preview before it runs. */
-export default function OfficeSwitch({ ws, name, switchOpen, laptopOn, parked, onDone }: {
-  ws: string; name: string; switchOpen: boolean; laptopOn: boolean; parked: number; onDone: (msg: string) => void;
+export default function OfficeSwitch({ ws, name, switchOpen, laptopOn, parked, pausedSchedules = [], onDone }: {
+  ws: string; name: string; switchOpen: boolean; laptopOn: boolean; parked: number; pausedSchedules?: string[]; onDone: (msg: string) => void;
 }) {
   const action: "close" | "open" = switchOpen ? "close" : "open";
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -37,6 +37,15 @@ export default function OfficeSwitch({ ws, name, switchOpen, laptopOn, parked, o
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
 
+  async function resumeAll() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch("/api/office", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ws, action: "schedules" }) });
+      const j = await r.json(); if (j.error) throw new Error(j.error);
+      onDone(`${j.result.autopilots} schedule(s) back on.`);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+
   const List = ({ title, items }: { title: string; items: { id: string; title: string }[] | string[] }) =>
     items.length ? (
       <div><div className="sect" style={{ margin: "6px 0 4px" }}>{title} ({items.length})</div>
@@ -47,6 +56,13 @@ export default function OfficeSwitch({ ws, name, switchOpen, laptopOn, parked, o
   return (
     <>
       <span className={`openbadge ${status.cls}`}><Px name={status.icon} /> {status.text}</span>
+      {switchOpen && pausedSchedules.length > 0 && (
+        <button className="btn sm schedpaused" disabled={busy} onClick={resumeAll}
+          title={`Paused: ${pausedSchedules.join(", ")}. Nothing on these schedules will run or remind you until they are back on.`}>
+          {busy ? <span className="spinner sm" /> : <Px name="clock" />} {pausedSchedules.length} schedule{pausedSchedules.length === 1 ? "" : "s"} paused · Turn back on
+        </button>
+      )}
+      {!asking && err && <span className="note bad">{err}</span>}
       <button className={`btn sm ${switchOpen ? "" : "primary"}`} onClick={preview}>{switchOpen ? <><Px name="lock" /> Close office</> : <><Px name="unlock" /> Open office</>}</button>
 
       {asking && (

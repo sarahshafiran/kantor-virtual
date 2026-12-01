@@ -4,7 +4,7 @@
 //       dan task yang terhenti karena laptop mati / kuota habis / dihentikan dijalankan ulang.
 import "server-only";
 import {
-  loadWorkspace, autopilots, setAutopilotStatus, updateIssue, setIssueMeta, deleteIssueMeta,
+  loadWorkspace, autopilots, setAutopilotStatus, resumeAutopilot, updateIssue, setIssueMeta, deleteIssueMeta,
   rerunIssue, cancelRun, saveKantorSettings, me, type Issue, type Run,
 } from "./multica";
 import { friendlyTitle } from "./titles";
@@ -86,7 +86,7 @@ export async function openOffice(ws: string) {
   const who = (await me()).name;
   const paused = new Set(s.kantor.pausedAutopilots ?? []);
   const aps = (await autopilots(ws).catch(() => [])).filter(a => paused.has(a.id) && a.status === "paused");
-  for (const a of aps) await setAutopilotStatus(ws, a.id, "active");
+  for (const a of aps) await resumeAutopilot(ws, a.id);
 
   for (const r of plan.resume) {
     const issue = s.issues.find(i => i.id === r.id)!;
@@ -103,4 +103,11 @@ export async function openOffice(ws: string) {
 export async function parkIssue(ws: string | null, issueId: string, returnTo: "todo" | "in_progress" = "todo") {
   await setIssueMeta(ws, issueId, PARK_KEY, returnTo);
   await updateIssue(ws, issueId, { status: "backlog" });
+}
+
+/** Schedules that are paused while the office is open (e.g. paused before a leave and never turned back on). */
+export async function resumeSchedules(ws: string) {
+  const aps = (await autopilots(ws)).filter(a => a.status === "paused");
+  for (const a of aps) await resumeAutopilot(ws, a.id);
+  return { autopilots: aps.length };
 }

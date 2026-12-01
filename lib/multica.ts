@@ -293,9 +293,10 @@ export async function loadWorkspace(wsPick?: string | null) {
   const runs = (await Promise.all(
     dir.agents.map(a => get<unknown>(`/api/agents/${a.id}/tasks?limit=20`, id).then(d => list<Run>(d, "tasks")).catch(() => [] as Run[]))
   )).flat();
-  const [settings, seen] = await Promise.all([
+  const [settings, seen, schedules] = await Promise.all([
     get<WorkspaceFull>(`/api/workspaces/${id}`, id).then(f => (f.settings ?? {}) as Record<string, unknown>).catch(() => ({} as Record<string, unknown>)),
     presence(id, everything).catch(() => ({} as Record<string, string>)),
+    get<unknown>("/api/autopilots", id).then(d => list<Autopilot>(d, "autopilots")).catch(() => [] as Autopilot[]),
   ]);
   // Multica yang menyala di laptop seseorang (runtime online) juga dihitung "di kantor", jadi orang yang
   // memakai VO versi lain atau tidak membuka VO tetap terlihat. Runtime yang mati hanya memberi "terakhir terlihat".
@@ -311,7 +312,7 @@ export async function loadWorkspace(wsPick?: string | null) {
   const kantor = (settings.kantor ?? {}) as KantorSettings;
   const moved = (((settings.kantor_watch ?? {}) as { moved?: Moved }).moved ?? {}) as Moved;
   const reminders = everything.filter(isReminder);
-  return { ...dir, workspace: ws, issues, reminders, runs, kantor, seen, moved, asking };
+  return { ...dir, workspace: ws, issues, reminders, runs, kantor, seen, moved, asking, schedules };
 }
 export type Snapshot = Awaited<ReturnType<typeof loadWorkspace>>;
 
@@ -366,6 +367,17 @@ export async function autopilots(wsPick?: string | null) {
 export async function setAutopilotStatus(wsPick: string | null | undefined, id: string, status: "active" | "paused") {
   const ws = await workspace(wsPick);
   return call("PATCH", `/api/autopilots/${id}`, ws.id, { status });
+}
+/** Turn a schedule back on. Multica keeps the old "next run" date after a long pause, so save each
+ *  schedule trigger again to move its next run to the next real slot. */
+export async function resumeAutopilot(wsPick: string | null | undefined, id: string) {
+  const ws = await workspace(wsPick);
+  await call("PATCH", `/api/autopilots/${id}`, ws.id, { status: "active" });
+  const d = await call<{ triggers?: { id: string; kind: string; cron_expression?: string; timezone?: string; enabled?: boolean }[] }>("GET", `/api/autopilots/${id}`, ws.id);
+  for (const t of d.triggers ?? []) {
+    if (t.kind !== "schedule" || !t.cron_expression) continue;
+    await call("PATCH", `/api/autopilots/${id}/triggers/${t.id}`, ws.id, { cron_expression: t.cron_expression, timezone: t.timezone, enabled: t.enabled ?? true }).catch(() => {});
+  }
 }
 /** Ubah sebagian pengaturan worker (mis. pindah mesin AI). Field lain tidak disentuh. */
 export async function updateAgent(workspaceId: string, agentId: string, patch: Record<string, unknown>) {
