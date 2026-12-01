@@ -2,6 +2,59 @@
 
 A playful, pixel-style office for your [Multica](https://multica.ai) workspace. You see your people and AI agents sitting at desks, project rooms, what needs your attention, and a task board, all in one place.
 
+![The Office: people and AI agents at their desks, a room per project, and what needs your attention](docs/screenshots/office.png)
+
+**Why it exists.** Teams that work with many AI agents lose track quickly: which agent is working on what, what is waiting for a person, what is late, what failed. Virtual Office turns that into one picture of the whole product workflow, from planning and research to review and delivery, so a non-technical team can run agents day to day without leaving the app.
+
+**Principles.**
+- **Agents draft, people decide.** Anything that leaves the office (a WhatsApp message, a timesheet entry, a finished deliverable) goes out only after a person clicks Approve.
+- **Everything in one place.** Answering an agent, approving work, stopping a stuck run, or closing the office for a holiday all happen in the app. No terminal and no issue codes.
+- **Quality rules built into every agent.** Agents agree on an outline before big decks or reports, use real evidence such as screenshots, and end each task with a short summary and clear questions.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Task pop-up with the agent's output, a summary and answer cards](docs/screenshots/task-popup.png) | ![Task board: Backlog, Ready, In progress, Needs review, Done](docs/screenshots/task-board.png) |
+| **Task pop-up.** The agent's work on the left. On the right, a short summary and the agent's questions as answer cards: approve, change or reject with one click. | **Task board.** Every task by project, from Backlog to Done, with late work marked. |
+| ![Team members: people and agents, workload and AI engine](docs/screenshots/team.png) | |
+| **Team members.** People and AI agents side by side: how busy each one is, which projects they're on, and which AI engine each agent uses. | |
+
+## How it works
+
+```mermaid
+flowchart LR
+    P["👩‍💼 People<br/>brief, review, approve"]
+    subgraph VO["🏢 Virtual Office (runs on your laptop)"]
+        O["Office · Task Board · Team<br/>live picture of all work"]
+        T["Task pop-up<br/>summary + answer cards"]
+        R["Routines<br/>morning plan, evening review"]
+    end
+    subgraph M["⚙️ Multica"]
+        I["Tasks, comments,<br/>schedules"]
+        A["🤖 AI agents<br/>research, product, writing…"]
+    end
+    E["Claude / GPT<br/>on the team's laptops"]
+    X["📤 Outside world<br/>WhatsApp · Taiga · OneDrive"]
+
+    P -->|"new task or reply"| O
+    O <-->|"reads & writes live"| I
+    R -->|"creates tasks on schedule"| I
+    I -->|"assigned"| A
+    A -->|"runs on"| E
+    A -->|"result + summary + questions"| I
+    I --> T
+    T -->|"needs a decision"| P
+    P -->|"Approve"| T
+    T -->|"only after approval"| X
+```
+
+1. **A person gives the work.** Create a task, chat with an agent, or let a routine create it (for example, a morning plan at 08:00 and an activity review at 15:00).
+2. **An agent does it in Multica.** It runs on Claude or GPT on a team member's laptop and posts its output with a short summary and any questions.
+3. **The office shows where everything stands.** Desks show who is working, waiting for review, late or failed. **Needs attention** lists what a person has to do next.
+4. **A person decides.** In the task pop-up you read the summary, answer the agent's questions on cards, and approve or ask for changes. If an agent asks "may I…?", a yes sends it back to work.
+5. **Only approved work leaves the office.** Drafted WhatsApp messages, Taiga timesheet entries and files are sent or saved only after the Approve click.
+
 ## What it is (and isn't)
 
 **Virtual Office is a different window onto Multica, not a separate app with its own data.**
