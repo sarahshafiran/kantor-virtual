@@ -6,6 +6,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3456",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3456",
+    "ipad": "node scripts/ipad.mjs",
     "typecheck": "tsc --noEmit",
     "agents:format": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/report-format.ts",
     "penjaga": "tsx --conditions=react-server scripts/penjaga.ts",
@@ -15,6 +16,7 @@
   },
   "dependencies": {
     "next": "15.5.28",
+    "qrcode": "1.5.4",
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "react-markdown": "9.0.1",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@types/node": "22.15.3",
+    "@types/qrcode": "1.5.6",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",
     "tsx": "4.19.2",

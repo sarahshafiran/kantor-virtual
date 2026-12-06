@@ -23,3 +23,5 @@ data/files-sync.json
 data/taiga.json
 data/shot-profile/
 data/chains.json
+# iPad mode access key (scripts/ipad.mjs): stays on this computer
+data/akses-ipad.txt

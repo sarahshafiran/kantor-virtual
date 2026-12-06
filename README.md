@@ -159,6 +159,26 @@ Then open http://127.0.0.1:3456.
 - **Switch workspace:** use the switcher at the top of the sidebar (or set `MULTICA_WORKSPACE_ID` in `.env.local`).
 - **New workspace or project:** use **＋ New workspace** in the switcher, or **＋ New project** on the Office or Task Board.
 
+### 5. Use it on an iPad (optional)
+
+The office keeps running on your laptop; the iPad opens it over the network, like a second screen.
+
+1. Close the normal launcher window if it's open.
+2. Double-click **`Buka Kantor untuk iPad.command`** (Mac) or **`Buka Kantor untuk iPad.cmd`** (Windows). On a Mac downloaded as ZIP, run `chmod +x "Buka Kantor untuk iPad.command"` once first.
+   - If the computer asks whether Node.js may accept incoming connections, choose **Allow** (on Windows: *Private networks*).
+3. In the office on the laptop, click **Open on iPad** in the menu and scan the QR code with the iPad's camera.
+   No camera handy? Type the address shown in the launcher window into Safari, and enter the **access key** it shows.
+4. On the iPad, tap **Share → Add to Home Screen**. The office gets its own icon and opens full screen.
+
+Good to know:
+
+- **Same Wi-Fi** is the simplest: the iPad must be on the same network as the laptop.
+- **From anywhere:** install [Tailscale](https://tailscale.com) (free for personal use) on the laptop and the iPad and sign in to both with the same account. The **Open on iPad** pop-up then also shows a *Tailscale* QR code that works away from home, and the connection is encrypted.
+- **Keep the laptop on and awake** with the launcher window open. On a Mac the iPad launcher stops it from going to sleep by itself, but closing the lid still puts it to sleep.
+- **The access key** is asked once per device and remembered for a year. Every device, including the laptop, needs it while the office runs in iPad mode. It's kept in `data/akses-ipad.txt` (never committed); delete that file and restart to make a new key, which also signs out every iPad.
+- On a shared or public Wi-Fi (a café, a hotel), use Tailscale: without it, the connection between the iPad and laptop is not encrypted.
+- From the iPad you act as the laptop's Multica account (the person signed in on the laptop).
+
 ## What's inside
 
 | Page | What it shows |
@@ -170,6 +190,7 @@ Then open http://127.0.0.1:3456.
 | **Notifications** | Your Multica inbox: mentions, reviews and updates. |
 | **Task pop-up** | The agent's output on the left. On the right: a short summary, the agent's questions as answer cards, and approve / request changes. Type `@` to mention someone. |
 | **Ask Mika** (or your own manager) | A floating chat with your office-manager agent. |
+| **Open on iPad** | A QR code to open this office on an iPad or phone (see step 5). |
 
 ## Optional settings (`.env.local`)
 
@@ -218,6 +239,8 @@ Otherwise it shows when they were last seen.
 | "Not signed in to Multica on this laptop" | Sign in to Multica Desktop on the server in `MULTICA_API_URL`, or set `MULTICA_TOKEN`. Then reload. |
 | `401` / `403` errors | The token is for a different server, has expired, or your role doesn't allow that action. |
 | The page is blank or shows a red "Runtime Error" after updating | Stop the app (Ctrl+C or close the launcher window) and start it again. |
+| The iPad can't open the address | Check that both are on the same Wi-Fi, that you started **Buka Kantor untuk iPad** (not the normal launcher), and that the computer's firewall allows Node.js. Some office and hotel networks block devices from reaching each other: use Tailscale there. |
+| The iPad keeps asking for the access key | The key changed (`data/akses-ipad.txt` was deleted). Scan the new QR code or type the new key. |
 | Port 3456 is already in use | Another copy is running. Close it, or start on another port with `npm run dev -- -p 3457`. |
 
 ## For developers
@@ -225,6 +248,7 @@ Otherwise it shows when they were last seen.
 - **Stack:** Next.js 15 (App Router), React 19, TypeScript. All Multica calls happen server-side in `lib/multica.ts`. The token never reaches the browser.
 - **Scripts:**
   - `npm run typecheck`: TypeScript check.
+  - `npm run ipad`: start in iPad mode (listens on all network interfaces, guarded by the access key in `middleware.ts`).
   - `npm run penjaga:uji`: dry run of the office watchdog, which resumes paused tasks and sends Telegram reminders.
 - **Other files:**
   - `.github/workflows/penjaga.yml`: optional scheduled watchdog that runs on GitHub. It needs repository secrets; see `setup/SETUP-TELEGRAM.md`.

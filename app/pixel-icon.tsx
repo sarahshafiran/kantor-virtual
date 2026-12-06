@@ -31,6 +31,7 @@ const MAPS = {
   home: [".....oo.....", "....orro....", "...orrrro...", "..orrrrrro..", ".orrrrrrrro.", "oooooooooooo", ".owwwwwwwwo.", ".owttwwyywo.", ".owttwwyywo.", ".owwwwwyywo.", ".oooooooooo."],
   moon: ["....oooo....", "..ooyyo.....", ".oyyyo......", ".oyyo.......", "oyyyo.......", "oyyyo.......", "oyyyo.......", "oyyyyo......", ".oyyyyo...o.", ".oyyyyyoooo.", "..ooyyyyyo..", "....ooooo..."],
   sun: [".....rr.....", ".r........r.", "............", "....oooo....", "...oyyyyo...", "rr.oyyyyo.rr", "rr.oyyyyo.rr", "...oyyyyo...", "....oooo....", "............", ".r........r.", ".....rr....."],
+  tablet: [".oooooooooo.", ".owwwwwwwwo.", ".otttttttto.", ".otttttttto.", ".ottwttttto.", ".otttttttto.", ".otttttttto.", ".otttttttto.", ".owwwwwwwwo.", ".owwwoowwwo.", ".oooooooooo."],
   monitor: ["oooooooooooo", "otttttttttto", "otttttttttto", "ottwttttttto", "otttttttttto", "otttttttttto", "oooooooooooo", ".....oo.....", "...oooooo..."],
   palette: ["...oooooo...", ".ooyyyyyyoo.", "oyypyyyytyyo", "oyyyyyyyyyyo", "oyxyyyyyyvyo", "oyyyyyyyyyyo", "oyyryyyooo..", ".oyyyyyo....", "..ooooo....."],
   idea: ["...oooooo...", "..oyyyyyyo..", ".oyywyyyyyo.", ".oyywyyyyyo.", ".oyyyyyyyyo.", "..oyyyyyyo..", "...oyyyyo...", "...oooooo...", "...oggggo...", "...oooooo...", "....oooo...."],

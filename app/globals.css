@@ -990,3 +990,23 @@ svg.px{display:inline-block;vertical-align:-0.22em;flex:none;image-rendering:pix
 .runfix{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
 .runfix .hint{flex:1;min-width:180px}
 .btn.schedpaused{background:var(--attn-soft)}
+
+/* Open on iPad: QR codes to open the office on another device */
+.modal.ipad{width:min(640px,calc(100% - 32px))}
+.ipad-qrs{display:flex;flex-wrap:wrap;gap:16px;justify-content:center}
+.ipad-qr{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 1 240px;text-align:center}
+.ipad-qr .qr{width:200px;max-width:100%;background:#fff;border:2px solid var(--ink);border-radius:12px;padding:8px;box-shadow:var(--shadow);line-height:0}
+.ipad-qr .qr svg{width:100%;height:auto}
+.ipad-qr figcaption{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.ipad-qr small{color:var(--muted)}
+.ipad-qr code,.ipad-key{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--sunk);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+.ipad-key{font-size:15px;letter-spacing:.05em;user-select:all}
+.ipad-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+
+/* Touch screens (iPad): inputs at 16px so Safari doesn't zoom in on them, and no hover lift that sticks after a tap. */
+@media (pointer:coarse){
+  input,textarea,select,.compose textarea,.compose input[type=url]{font-size:16px}
+}
+@media (hover:none){
+  .desk:hover,.chatbtn:hover,.mikafab:hover,.ptab:hover,.mh-item:hover,.chatwith:hover,.kcard:hover,.btn:hover{transform:none}
+}

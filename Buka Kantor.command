@@ -10,7 +10,12 @@ echo
 
 if curl -s -o /dev/null "$URL"; then
   echo "Kantor sudah berjalan. Membuka browser…"
-  open "$URL"
+  # Dalam mode iPad, laptop ini juga memakai kunci akses.
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/ipad")" = "401" ] && [ -f data/akses-ipad.txt ]; then
+    open "$URL/?kunci=$(tr -d '[:space:]' < data/akses-ipad.txt)"
+  else
+    open "$URL"
+  fi
   exit 0
 fi
 
