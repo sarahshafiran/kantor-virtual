@@ -179,6 +179,8 @@ Good to know:
 - On a shared or public Wi-Fi (a café, a hotel), use Tailscale: without it, the connection between the iPad and laptop is not encrypted.
 - From the iPad you act as the laptop's Multica account (the person signed in on the laptop).
 
+**Without the laptop:** to keep the office and the agents running while the laptop is off, run both on a small always-on server (VPS). Step-by-step guide (in Indonesian) for a Biznet Gio VPS: [`deploy/vps/PANDUAN.md`](deploy/vps/PANDUAN.md).
+
 ## What's inside
 
 | Page | What it shows |
