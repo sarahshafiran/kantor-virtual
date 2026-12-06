@@ -8,11 +8,6 @@ title Kantor Virtual - mode iPad
 echo Kantor Virtual - mode iPad
 echo.
 
-curl -s -o NUL "%URL%" && (
-  call node scripts\ipad.mjs || pause
-  exit /b 0
-)
-
 where git >NUL 2>&1 && (
   echo Mengecek versi terbaru...
   git pull --ff-only --quiet || echo   ^(tidak bisa update sekarang, lanjut dengan versi yang ada^)
@@ -22,6 +17,14 @@ where node >NUL 2>&1 || (
   echo Node.js belum terpasang. Pasang dari https://nodejs.org ^(pilih LTS^), lalu klik ikon ini lagi.
   pause
   exit /b 1
+)
+
+curl -s -o NUL "%URL%"
+if not errorlevel 1 (
+  node scripts\ipad.mjs --cek
+  if errorlevel 11 ( pause & exit /b 1 )
+  if errorlevel 10 exit /b 0
+  if errorlevel 1 ( pause & exit /b 1 )
 )
 
 set "HEAD=none"

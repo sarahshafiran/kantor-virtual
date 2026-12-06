@@ -5,7 +5,8 @@
 import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createInterface } from "node:readline/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,6 +55,72 @@ async function running() {
   try { return (await fetch(`${LOCAL}/api/ipad`, { signal: AbortSignal.timeout(2000) })).status; } catch { return 0; }
 }
 
+const sh = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
+
+/** The programs listening on the office port, with the "next" parents that started them (npm run dev, next dev). */
+function holders() {
+  const out = [];
+  if (process.platform === "win32") {
+    const pids = new Set(sh("netstat", ["-ano", "-p", "TCP"]).split(/\r?\n/)
+      .filter(l => /LISTENING/.test(l) && new RegExp(`:${PORT}\\s`).test(l)).map(l => l.trim().split(/\s+/).pop()));
+    for (const pid of pids) {
+      const name = (sh("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"]).split(",")[0] || "").replace(/"/g, "");
+      if (pid && pid !== "0") out.push({ pid: Number(pid), cmd: name || "?" });
+    }
+    return out;
+  }
+  const seen = new Set();
+  for (const pid of sh("lsof", ["-nP", `-iTCP:${PORT}`, "-sTCP:LISTEN", "-t"]).split(/\s+/).filter(Boolean).map(Number)) {
+    let p = pid;
+    for (let depth = 0; p > 1 && depth < 4 && !seen.has(p); depth++) {
+      const [ppid, ...rest] = sh("ps", ["-o", "ppid=,command=", "-p", String(p)]).trim().split(/\s+/);
+      const cmd = rest.join(" ");
+      if (!cmd || (depth > 0 && !/next|npm/.test(cmd))) break;
+      seen.add(p); out.push({ pid: p, cmd });
+      p = Number(ppid);
+    }
+  }
+  return out;
+}
+
+async function ask(q) {
+  if (!process.stdin.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const a = (await rl.question(q)).trim().toLowerCase();
+  rl.close();
+  return a === "" || a === "y" || a === "ya";
+}
+
+/** Something else answers on the office port (the normal office, or `npm run dev`): offer to stop it. */
+async function freePort() {
+  const hs = holders();
+  console.log("Kantor sedang berjalan dalam mode biasa (hanya untuk laptop ini), jadi mode iPad belum bisa dinyalakan.");
+  if (hs.length) {
+    console.log("Program yang memakainya:");
+    for (const h of hs) console.log(`   [${h.pid}] ${h.cmd.length > 110 ? h.cmd.slice(0, 107) + "…" : h.cmd}`);
+  }
+  const ours = hs.length > 0 && hs.every(h => /node|next|npm/i.test(h.cmd));
+  if (!ours) {
+    console.log("❌ Tutup dulu jendela “Buka Kantor” (atau Terminal yang menjalankan npm run dev), lalu klik “Buka Kantor untuk iPad” lagi.");
+    return false;
+  }
+  if (!(await ask("Matikan kantor yang lama itu sekarang dan lanjut ke mode iPad? [Y/n] "))) return false;
+  for (const h of hs) {
+    try {
+      if (process.platform === "win32") sh("taskkill", ["/PID", String(h.pid), "/T", "/F"]);
+      else process.kill(h.pid, "SIGTERM");
+    } catch { /* already gone */ }
+  }
+  for (let i = 0; i < 15 && (await running()); i++) await new Promise(r => setTimeout(r, 1000));
+  if (await running()) {
+    console.log("❌ Kantor lama menyala lagi sendiri. Mungkin ada aplikasi yang menyalakannya otomatis; tutup aplikasi itu dulu.");
+    for (const h of holders()) console.log(`   [${h.pid}] ${h.cmd}`);
+    return false;
+  }
+  console.log("✓ Kantor lama sudah dimatikan.");
+  return true;
+}
+
 const key = accessKey();
 const withKey = (base) => `${base}/?kunci=${encodeURIComponent(key)}`;
 
@@ -61,13 +128,11 @@ const status = await running();
 if (status === 401) {
   console.log("Kantor sudah berjalan dalam mode iPad. Membuka browser…");
   openBrowser(withKey(LOCAL));
-  process.exit(0);
+  process.exit(process.argv.includes("--cek") ? 10 : 0);
 }
-if (status) {
-  console.log("❌ Kantor sedang berjalan dalam mode biasa (hanya untuk laptop ini).");
-  console.log("   Tutup dulu jendela “Buka Kantor”, lalu klik “Buka Kantor untuk iPad” lagi.");
-  process.exit(1);
-}
+if (status && !(await freePort())) process.exit(1);
+// --cek: only make sure the port is free (the launchers then update, install and build before starting).
+if (process.argv.includes("--cek")) process.exit(0);
 
 if (!existsSync(join(ROOT, ".next", "BUILD_ID"))) {
   console.log("Menyiapkan app (sekitar 1 menit)…");

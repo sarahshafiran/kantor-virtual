@@ -8,10 +8,18 @@ URL="http://127.0.0.1:$PORT"
 echo "🏢 Kantor Virtual · mode iPad"
 echo
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "❌ Node.js belum terpasang. Pasang dari https://nodejs.org (pilih LTS), lalu klik ikon ini lagi."
+  read -r -p "Tekan Enter untuk menutup."
+  exit 1
+fi
+
 if curl -s -o /dev/null "$URL"; then
-  # Sudah berjalan: buka saja (atau jelaskan kalau masih dalam mode biasa).
-  node scripts/ipad.mjs || read -r -p "Tekan Enter untuk menutup."
-  exit 0
+  # Sudah berjalan: dalam mode iPad cukup dibuka; dalam mode biasa, tawarkan untuk mematikannya dulu.
+  node scripts/ipad.mjs --cek; rc=$?
+  [ "$rc" = 10 ] && exit 0
+  [ "$rc" = 0 ] || { read -r -p "Tekan Enter untuk menutup."; exit 1; }
+  echo
 fi
 
 if git remote get-url origin >/dev/null 2>&1; then
@@ -19,11 +27,6 @@ if git remote get-url origin >/dev/null 2>&1; then
   git pull --ff-only --quiet || echo "  (tidak bisa update sekarang, lanjut dengan versi yang ada)"
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "❌ Node.js belum terpasang. Pasang dari https://nodejs.org (pilih LTS), lalu klik ikon ini lagi."
-  read -r -p "Tekan Enter untuk menutup."
-  exit 1
-fi
 
 HEAD=$(git rev-parse --verify -q HEAD 2>/dev/null || echo none)
 STAMP=".next/.kantor-build"
