@@ -8,6 +8,7 @@ import type { InboxView } from "./api/inbox/route";
 import Messages from "./messages";
 import Reminders from "./reminders";
 import Contacts from "./contacts";
+import Ipad from "./ipad";
 import { Px, PxText, type PxName } from "./pixel-icon";
 
 export type Nav = { id: string; slug: string; name: string; attention?: number; switchOpen?: boolean };
@@ -90,6 +91,7 @@ export default function Shell({ buildings, current, section, children }: { build
   const [dmUnread, setDmUnread] = useState(0);
   const [remindOpen, setRemindOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
+  const [ipadOpen, setIpadOpen] = useState(false);
   useEffect(() => {
     const load = () => fetch(`/api/dm?ws=${current.id}`).then(r => r.json()).then(j => typeof j.unread === "number" && setDmUnread(j.unread)).catch(() => {});
     load(); const t = setInterval(load, INBOX_MS); return () => clearInterval(t);
@@ -184,6 +186,9 @@ export default function Shell({ buildings, current, section, children }: { build
             <span className="sl-ic"><Px name="bell" /></span>{open && <span className="sl-t"><b>Notifications</b><small>mentions, reviews & updates</small></span>}
             {unread > 0 && <span className="sl-badge" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
           </button>
+          <button className="side-link" onClick={() => { setIpadOpen(true); if (narrow()) toggle(false); }} title={tip("Open on iPad")}>
+            <span className="sl-ic"><Px name="tablet" /></span>{open && <span className="sl-t"><b>Open on iPad</b><small>scan a QR code with your iPad</small></span>}
+          </button>
         </nav>
       </aside>
       {open && <div className="side-scrim" onClick={() => toggle(false)} />}
@@ -224,6 +229,7 @@ export default function Shell({ buildings, current, section, children }: { build
       )}
       {remindOpen && <Reminders ws={current.id} onClose={() => setRemindOpen(false)} />}
       {contactsOpen && <Contacts onClose={() => setContactsOpen(false)} />}
+      {ipadOpen && <Ipad onClose={() => setIpadOpen(false)} />}
       {newWs && <NewWorkspace onClose={() => setNewWs(false)} />}
       {dmOpen && <Messages ws={current.id} start={dmWith} onClose={() => { setDmOpen(false); setDmWith(null); }} onUnread={onDmUnread} />}
       {task && <div className="scrim" onClick={() => { setTask(null); loadItems(); }} />}

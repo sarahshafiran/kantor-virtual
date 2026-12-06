@@ -1,8 +1,13 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 
-export const metadata: Metadata = { title: "Virtual Office", description: "A visual office for AI agents on Multica" };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const metadata: Metadata = {
+  title: "Virtual Office", description: "A visual office for AI agents on Multica",
+  // Added to an iPad's Home Screen it opens full screen, with its own icon.
+  appleWebApp: { capable: true, title: "Kantor", statusBarStyle: "default" },
+  icons: { icon: [{ url: "/icon-192.png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
+};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#FF69B4" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
