@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "kantor", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3456 }
+    { "name": "kantor", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:preview"], "port": 3457 }
   ]
 }

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3456",
+    "dev:preview": "next dev -H 127.0.0.1 -p 3457",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3456",
     "ipad": "node scripts/ipad.mjs",

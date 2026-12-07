@@ -148,6 +148,12 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { next.
 next.on("exit", code => process.exit(code ?? 0));
 
 for (let i = 0; i < 60 && (await running()) !== 401; i++) await new Promise(r => setTimeout(r, 1000));
+if ((await running()) !== 401) {
+  // Another server took 127.0.0.1:3456 next to ours (e.g. `npm run dev`): this laptop and the iPad would each see a different office.
+  console.log("⚠️  Ada kantor lain yang juga menyala di laptop ini (mis. npm run dev atau preview di aplikasi Claude),");
+  console.log("   sehingga laptop dan iPad melihat kantor yang berbeda. Matikan yang ini dulu, lalu buka launcher lagi:");
+  for (const h of holders()) console.log(`   [${h.pid}] ${h.cmd.length > 110 ? h.cmd.slice(0, 107) + "…" : h.cmd}`);
+}
 
 const list = addresses();
 const wifi = list.filter(a => !a.tailscale), ts = list.filter(a => a.tailscale);
