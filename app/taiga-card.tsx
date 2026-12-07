@@ -58,7 +58,7 @@ function Connect({ again, onDone }: { again: boolean; onDone: () => void }) {
   }
   return (
     <div className="tg-connect">
-      <label className="tg-step" htmlFor="tg-key"><b>Connect Taiga.</b> {again ? "Your key has expired. Paste a new bearer key:" : "Paste your Taiga bearer key:"}</label>
+      <label className="tg-step" htmlFor="tg-key"><b>Connect Taiga.</b> {again ? "Taiga needs your bearer key again. Paste it:" : "Paste your Taiga bearer key:"}</label>
       <input id="tg-key" className="input tg-key" type="password" autoComplete="off" placeholder="Bearer key" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && text.trim()) save(); }} spellCheck={false} />
       <small className="hint">Kept on this computer only; agents never see it.</small>
       {err && <div className="note bad">{err}</div>}
@@ -125,7 +125,7 @@ export function TaigaCard({ block }: { block: string }) {
         <small>{rows.length} {rows.length === 1 ? "activity" : "activities"}, {Math.floor(total / 60) ? `${Math.floor(total / 60)} h ` : ""}{total % 60 ? `${total % 60} min` : ""}</small>
         {st?.storyUrl && <a className="tg-story" href={st.storyUrl} target="_blank" rel="noreferrer">{st.story}</a>}
       </div>
-      {err && !expired && <div className="note bad">{err}</div>}
+      {err && <div className="note bad">{err}</div>}
       {st && (!st.connected || expired) && !allDone ? <Connect again={expired || !!st.user} onDone={() => { setExpired(false); setErr(null); }} /> : (
         <div className="wa-row">
           <span className="hint">

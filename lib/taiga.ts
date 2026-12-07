@@ -11,6 +11,7 @@ const BASE = (process.env.TAIGA_URL || "https://projects.digitaltelkom.id").repl
 const PROJECT = process.env.TAIGA_PROJECT || "DRH";
 const STORY = Number(process.env.TAIGA_STORY || 2467);
 const FILE = join(process.cwd(), "data", "taiga.json");
+const TZ = process.env.KANTOR_TIMEZONE || "Asia/Jakarta";
 
 export type Activity = { title: string; date: string; start: string; minutes: number; training: boolean };
 type Logged = { key: string; ref: number; url: string; at: string };
@@ -69,13 +70,20 @@ async function access(s: Store): Promise<string> {
       return s.access;
     }
   }
-  throw new TaigaError(s.access ? "Your Taiga key has expired. Paste a new one to continue." : "Connect Taiga first.", true);
+  if (!s.access) throw new TaigaError("Connect Taiga first.", true);
+  // Say when it ran out by this computer's clock, so a wrong clock on the laptop is easy to spot.
+  const at = (t: number) => new Date(t).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  throw new TaigaError(`Your Taiga key ran out at ${at((s.exp ?? 0) * 1000)} (this computer's clock says ${at(Date.now())}). Paste a new one to continue.`, true);
 }
 
 async function api<T>(s: Store, method: string, path: string, body?: unknown): Promise<T> {
   let r = await raw(method, path, await access(s), body);
   if (r.status === 401 && s.refresh) { s.exp = 0; r = await raw(method, path, await access(s), body); }
-  if (r.status === 401) throw new TaigaError("Taiga didn't accept the key (it may have expired). Paste a new one.", true);
+  if (r.status === 401) {
+    const m = r.j as { detail?: string; _error_message?: string } | null;
+    const why = m?.detail || m?._error_message;
+    throw new TaigaError(`Taiga didn't accept the key${why ? ` (Taiga said: ${why})` : ""}. Copy a fresh one from Taiga and paste it.`, true);
+  }
   if (!r.ok) {
     const m = (r.j as { _error_message?: string; detail?: string } | null);
     throw new TaigaError(`Taiga said: ${m?._error_message || m?.detail || r.text.slice(0, 200) || r.status}`);
