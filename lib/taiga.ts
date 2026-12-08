@@ -156,6 +156,8 @@ export async function logActivities(list: Activity[]) {
     try {
       if (!a.title.trim()) throw new TaigaError("The activity needs a title.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) throw new TaigaError("The date should look like 2026-11-16.");
+      const sm = a.start.match(/^(\d{1,2}):(\d{2})/);
+      if (!sm || Number(sm[2]) % 30 || a.minutes < 30 || a.minutes % 30) throw new TaigaError("Taiga only takes 30-minute blocks: start at :00 or :30, and minutes in steps of 30.");
       const t = await api<{ id: number; ref: number; version: number }>(s, "POST", "/tasks", {
         project: s.project!.id, user_story: s.story!.id, subject: cut(a.title, 500), status: s.done, assigned_to: s.user!.id,
       });
@@ -201,6 +203,7 @@ YYYY-MM-DD | HH:MM | minutes | training | [Learning] A training activity
 ${F}
 
 - Date, start time (24-hour, ${process.env.KANTOR_TIMEZONE || "Asia/Jakarta"}), time spent in minutes, then the title. Add \`training\` only for training or learning activities.
+- **30-minute blocks only.** Taiga accepts nothing else: every start time ends in :00 or :30, and every duration is 30, 60, 90, 120… minutes. Never 15, 45 or 75. Round short items up to 30 or merge them with a neighbour, and check the whole block before you post it.
 - Titles follow the member's style: a short [CATEGORY] tag such as [OPS], [RH Playbook], [TalentOps], then what was done, in the member's language.
 - Use what the member told you, their calendar and today's tasks. If a start time or duration is unknown, make a sensible guess and say so outside the block.
 - Put the block in your reply on the task (a comment), not only in a task description.

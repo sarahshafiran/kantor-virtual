@@ -5,7 +5,7 @@ import { useContext, useEffect, useState } from "react";
 import { Px } from "./pixel-icon";
 import { WaTask } from "./wa-card";
 
-type Row = { title: string; date: string; start: string; minutes: number; training: boolean; on: boolean };
+type Row = { title: string; date: string; start: string; minutes: number; training: boolean; on: boolean; was?: string };
 type Status = { connected: boolean; expires?: string; autoRenew: boolean; user?: string; story?: string; storyUrl?: string; logged: Record<string, { ref: number; url: string }> };
 
 // One shared copy of the connection status for every card.
@@ -37,8 +37,32 @@ export function parseTaiga(block: string): Row[] {
       training, title: (training ? rest.slice(1) : rest).join(" | "), on: true,
     });
   }
-  return rows;
+  return snap30(rows);
 }
+
+const toMin = (t: string) => { const m = t.match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
+const toTime = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+const near30 = (n: number) => Math.ceil(n / 30 - 0.5) * 30; // :15 and :45 go back, so the next activity keeps its time
+/** Taiga only takes 30-minute blocks: start at :00 or :30, time spent in steps of 30. Agents sometimes still write 45 or 15,
+ *  so every day's activities are moved onto the 30-minute grid here, in time order, without overlapping and at least 30 minutes each. */
+export function snap30<T extends { date: string; start: string; minutes: number }>(rows: T[]): (T & { was?: string })[] {
+  const out = rows.map(r => ({ ...r })) as (T & { was?: string })[];
+  const order = out.map((r, i) => i).filter(i => Number.isFinite(toMin(out[i].start)))
+    .sort((a, b) => out[a].date.localeCompare(out[b].date) || toMin(out[a].start) - toMin(out[b].start));
+  let day = "", prevEnd = 0;
+  for (const i of order) {
+    const r = out[i], s0 = toMin(r.start), e0 = s0 + Math.max(0, r.minutes);
+    if (r.date !== day) { day = r.date; prevEnd = 0; }
+    const s = Math.max(near30(s0), prevEnd);
+    const e = Math.max(near30(e0), s + 30);
+    if (s !== s0 || e - s !== r.minutes) r.was = `${r.start}, ${r.minutes} min`;
+    r.start = toTime(s); r.minutes = e - s; prevEnd = e;
+  }
+  for (const r of out) if (!Number.isFinite(toMin(r.start)) && r.minutes % 30) { r.was = `${r.minutes} min`; r.minutes = Math.max(30, near30(r.minutes)); }
+  return out;
+}
+
+const offGrid = (r: { start: string; minutes: number }) => r.minutes < 30 || r.minutes % 30 !== 0 || toMin(r.start) % 30 !== 0;
 
 // Same key as lib/taiga.ts activityKey, computed in the browser.
 async function keyOf(r: Row) {
@@ -85,6 +109,7 @@ export function TaigaCard({ block }: { block: string }) {
   const todo = rows.map((r, i) => ({ r, i })).filter(x => x.r.on && !done(x.i));
   const set = (i: number, p: Partial<Row>) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const total = rows.filter(r => r.on).reduce((n, r) => n + r.minutes, 0);
+  const bad = todo.some(x => offGrid(x.r));
 
   async function log() {
     setBusy(true); setErr(null); setErrs({});
@@ -133,7 +158,7 @@ export function TaigaCard({ block }: { block: string }) {
               : st ? <>Creates {todo.length} Done {todo.length === 1 ? "task" : "tasks"} under your user story{st.user ? ` as ${st.user}` : ""}. <button type="button" className="linkish" onClick={disconnect}>Disconnect</button></> : "Checking Taiga…"}
           </span>
           {allDone && task && closed !== "yes" && <button type="button" className="btn sm" disabled={closed === "busy"} onClick={closeTask}>{closed === "busy" ? <span className="spinner sm" /> : <Px name="check" />} Mark this task done</button>}
-          {!allDone && <button type="button" className="btn sm primary tg-go" disabled={busy || !todo.length || !st} onClick={() => { setExpired(false); log(); }}>
+          {!allDone && <button type="button" className="btn sm primary tg-go" disabled={busy || !todo.length || !st || bad} onClick={() => { setExpired(false); log(); }}>
             {busy ? <><span className="spinner sm" /> Logging…</> : <><Px name="done" /> Log {todo.length} to Taiga</>}</button>}
         </div>
       )}
@@ -147,10 +172,12 @@ export function TaigaCard({ block }: { block: string }) {
               <input className="input tg-title" value={r.title} disabled={!!d} onChange={e => set(i, { title: e.target.value })} aria-label="Title" />
               <div className="tg-meta">
               <input className="input" type="date" value={r.date} disabled={!!d} onChange={e => set(i, { date: e.target.value })} aria-label="Activity date" />
-              <input className="input" type="time" value={r.start} disabled={!!d} onChange={e => set(i, { start: e.target.value })} aria-label="Start time" />
-              <label className="tg-min"><input className="input" type="number" min={0} step={5} value={r.minutes} disabled={!!d} onChange={e => set(i, { minutes: Number(e.target.value) })} aria-label="Minutes" /> min</label>
+              <input className="input" type="time" step={1800} value={r.start} disabled={!!d} onChange={e => set(i, { start: e.target.value })} aria-label="Start time" />
+              <label className="tg-min"><input className="input" type="number" min={30} step={30} value={r.minutes} disabled={!!d} onChange={e => set(i, { minutes: Number(e.target.value) })} aria-label="Minutes" /> min</label>
               <label className="tg-tr" title="Training activity"><input type="checkbox" checked={r.training} disabled={!!d} onChange={e => set(i, { training: e.target.checked })} /> Training</label>
               </div>
+              {!d && r.was && <small className="hint tg-was">Moved to Taiga&apos;s 30-minute blocks (was {r.was}).</small>}
+              {!d && offGrid(r) && <div className="note bad tg-err">Taiga only takes 30-minute blocks: start at :00 or :30, and minutes in steps of 30.</div>}
               {errs[i] && <div className="note bad tg-err">{errs[i]}</div>}
             </div>
           );
