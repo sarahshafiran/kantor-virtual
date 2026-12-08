@@ -20,7 +20,9 @@ function useStatus() {
 }
 const post = async (body: unknown) => {
   const j = await (await fetch("/api/taiga", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  // "keys" and "forget" answer with the status itself; "log" and errors carry it in .status.
   if (j.status) setStatus(j.status);
+  else if (typeof j.connected === "boolean") setStatus(j);
   return j;
 };
 
@@ -76,7 +78,7 @@ function Connect({ again, onDone }: { again: boolean; onDone: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   async function save() {
     setBusy(true); setErr(null);
-    try { const j = await post({ action: "keys", text }); if (j.error) throw new Error(j.error); setText(""); onDone(); }
+    try { const j = await post({ action: "keys", text }); if (j.error) throw new Error(j.error); await load(); setText(""); onDone(); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   }
