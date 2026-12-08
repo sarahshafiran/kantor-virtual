@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { status, saveKeys, forget, logActivities, isLoginError, type Activity } from "@/lib/taiga";
-import { workspace, call_, addComment, updateIssue } from "@/lib/multica";
+import { workspace, addComment, updateIssue, allIssues } from "@/lib/multica";
 
 const TZ = process.env.KANTOR_TIMEZONE || "Asia/Jakarta";
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: TZ });
@@ -9,8 +9,7 @@ type Issue = { id: string; identifier: string; title: string; status: string; as
 /** After logging, close the member's open "Catat aktivitas ke Taiga" to-dos for those dates (title has the date, or it was made that day). */
 async function closeTaigaTodos(wsPick: string | undefined, dates: string[], from: string | undefined, n: number) {
   const ws = await workspace(wsPick);
-  const r = await call_<{ issues?: Issue[] } | Issue[]>("GET", "/api/issues?limit=300", ws.id);
-  const all = Array.isArray(r) ? r : r.issues ?? [];
+  const all = (await allIssues(ws.id)) as unknown as Issue[];
   const src = all.find(i => i.id === from)?.identifier;
   const hits = all.filter(i => (i.id !== from || i.assignee_type !== "agent") && !/^(done|cancelled|canceled)$/.test(i.status) && i.assignee_type !== "agent" && /taiga/i.test(i.title)
     && dates.some(d => i.title.includes(d) || (i.description ?? "").includes(d) || (!/\d{4}-\d{2}-\d{2}/.test(i.title) && dayOf(i.created_at) === d)));

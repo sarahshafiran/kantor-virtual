@@ -274,11 +274,14 @@ export async function loadDirectory(wsPick?: string | null) {
 }
 
 export async function allIssues(id: string) {
+  // Multica returns at most 100 issues a page and gives the total (older versions gave has_more instead).
   const issues: Issue[] = [];
-  for (let offset = 0; offset < 2000; offset += 200) {
-    const page = await get<{ issues: Issue[]; has_more: boolean }>(`/api/issues?limit=200&offset=${offset}`, id);
+  for (let offset = 0; offset < 5000;) {
+    const page = await get<{ issues: Issue[]; has_more?: boolean; total?: number }>(`/api/issues?limit=100&offset=${offset}`, id);
     issues.push(...page.issues);
-    if (!page.has_more) break;
+    offset += page.issues.length;
+    const more = typeof page.total === "number" ? offset < page.total : !!page.has_more;
+    if (!page.issues.length || !more) break;
   }
   return issues;
 }

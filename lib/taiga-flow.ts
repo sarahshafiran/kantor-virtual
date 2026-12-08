@@ -2,7 +2,7 @@
 // creates "📝 Catat aktivitas ke Taiga — <date>" for them, with the approved activities as a Taiga card.
 // Logging from that card closes it (see app/api/taiga/route.ts).
 import "server-only";
-import { call_, createIssue, updateIssue, addComment, type Comment } from "./multica";
+import { createIssue, updateIssue, addComment, allIssues, type Comment } from "./multica";
 
 const TZ = process.env.KANTOR_TIMEZONE || "Asia/Jakarta";
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
@@ -41,8 +41,7 @@ ${lines.join("\n")}
 \`\`\`
 
 Total ${total} menit.`;
-  const r = await call_<{ issues?: Issue[] } | Issue[]>("GET", "/api/issues?limit=300", wsId);
-  const all = Array.isArray(r) ? r : r.issues ?? [];
+  const all = (await allIssues(wsId)) as unknown as Issue[];
   const existing = all.find(i => !/^(done|cancelled|canceled)$/.test(i.status) && i.title.includes("Catat aktivitas ke Taiga") && i.title.includes(date));
   if (existing) { await updateIssue(wsId, existing.id, { description }); return existing.identifier; }
   const made = await createIssue(wsId, {
