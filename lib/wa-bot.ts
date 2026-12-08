@@ -2,7 +2,8 @@
 // Messages only go out when a person presses "Approve & send" in Virtual Office.
 // The login is kept in data/wa-session/ on this computer (git-ignored). Optional: needs `npm install whatsapp-web.js`.
 import "server-only";
-import { existsSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -27,7 +28,18 @@ type Box = { state: BotState; client: WaClient | null; lastSent: number; queue: 
 const g = globalThis as unknown as { __kantorWa?: Box };
 const box: Box = g.__kantorWa ??= { state: { status: "off" }, client: null, lastSent: 0, queue: Promise.resolve() };
 const SESSION = join(process.cwd(), "data", "wa-session");
-const CHROME = process.env.KANTOR_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+/** The bot's hidden browser. Not the person's own Google Chrome: while a hidden copy of that app runs, a Mac treats Chrome as already open,
+ *  so clicking the Chrome icon shows no window. Prefer Puppeteer's separate headless browser; Google Chrome is the last resort. */
+function pickChrome() {
+  if (process.env.KANTOR_CHROME) return process.env.KANTOR_CHROME;
+  const base = join(homedir(), ".cache", "puppeteer", "chrome-headless-shell");
+  try {
+    for (const v of readdirSync(base).sort().reverse())
+      for (const d of readdirSync(join(base, v))) { const exe = join(base, v, d, "chrome-headless-shell"); if (existsSync(exe)) return exe; }
+  } catch { /* not installed */ }
+  return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+}
+const CHROME = pickChrome();
 const GAP_MS = 20_000; // space messages out a little, like a person would
 
 let libError = "";
