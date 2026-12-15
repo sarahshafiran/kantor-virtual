@@ -382,6 +382,13 @@ export async function resumeAutopilot(wsPick: string | null | undefined, id: str
     await call("PATCH", `/api/autopilots/${id}/triggers/${t.id}`, ws.id, { cron_expression: t.cron_expression, timezone: t.timezone, enabled: t.enabled ?? true }).catch(() => {});
   }
 }
+/** Agents whose instructions have this heading get woken by the Approve click, so they can start the next step
+ *  (e.g. digest approved → script task for the writer). Every other agent stays asleep on approval to save tokens. */
+export const AFTER_APPROVAL = "## Setelah disetujui";
+export async function wakesOnApproval(workspaceId: string, agentId: string) {
+  const all = await get<unknown>("/api/agents", workspaceId).then(d => list<Agent & { instructions?: string }>(d, "agents")).catch(() => []);
+  return !!all.find(a => a.id === agentId)?.instructions?.includes(AFTER_APPROVAL);
+}
 /** Ubah sebagian pengaturan worker (mis. pindah mesin AI). Field lain tidak disentuh. */
 export async function updateAgent(workspaceId: string, agentId: string, patch: Record<string, unknown>) {
   return call("PUT", `/api/agents/${agentId}`, workspaceId, patch);

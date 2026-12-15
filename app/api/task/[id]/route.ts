@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildDetail } from "@/lib/detail";
-import { addComment, updateIssue, setIssueMeta, issueDetail, me, workspace, kantorSettings, rerunIssue, loadDirectory, activeRuns, cancelRun } from "@/lib/multica";
+import { addComment, updateIssue, setIssueMeta, issueDetail, me, workspace, kantorSettings, rerunIssue, loadDirectory, activeRuns, cancelRun, wakesOnApproval } from "@/lib/multica";
 import { parseMentions, plainText } from "@/lib/mentions";
 import { telegram } from "@/lib/telegram";
 import { friendlyTitle } from "@/lib/titles";
@@ -38,7 +38,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     switch (body.action) {
       case "approve":
         // Komentar persetujuan tidak membangunkan agen (hemat token), lalu task ditutup.
-        await addComment(ws, id, `✅ Approved by ${who} in Virtual Office.${text ? `\n\n${text}` : ""}`, quiet, files);
+        // Except agents with a "Setelah disetujui" step (a follow-up task to start): they are woken to do it.
+        const wake = !officeClosed && issue.assignee_type === "agent" && !!issue.assignee_id
+          && await wakesOnApproval((await workspace(ws)).id, issue.assignee_id);
+        await addComment(ws, id, `✅ Approved by ${who} in Virtual Office.${wake ? " Lanjutkan langkah \"Setelah disetujui\"." : ""}${text ? `\n\n${text}` : ""}`, wake ? mutedMentions : quiet, files);
         await updateIssue(ws, id, { status: "done" });
         // An approved activity review becomes a Taiga task with its card right away.
         await afterReviewApproved((await workspace(ws)).id, issue, comments, meId, who).catch(e => console.error("[taiga] review → task", e));
