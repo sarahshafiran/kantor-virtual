@@ -421,6 +421,11 @@ a.btn{text-decoration:none;display:inline-block}
 .chatbtn{position:absolute;top:108px;left:calc(50% - 90px);display:flex;align-items:center;gap:3px;padding:3px 8px 3px 6px;border-radius:12px 12px 12px 3px;border:2px solid var(--outline);background:var(--teal);color:var(--outline);font:600 12px var(--f-display);box-shadow:2px 2px 0 var(--outline);transition:transform .15s}
 .chatbtn:hover{transform:translateY(-2px)}
 .chatbtn span{line-height:1}
+.chatbtn.has-new{background:#E8264B;color:#fff;border-color:var(--ink);box-shadow:2px 2px 0 var(--ink);animation:cb-nudge 1.6s ease-in-out infinite}
+.cb-badge{position:absolute;top:-9px;right:-9px;min-width:18px;padding:0 4px;border:2px solid var(--ink);border-radius:999px;background:#FFE271;color:#1d1a2b;font:700 10px/14px var(--f-display);text-align:center}
+.mikafab .cb-badge{top:-6px;right:-6px}
+@keyframes cb-nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.chatbtn.has-new{animation:none}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .room{filter:brightness(.88)}}
 :root[data-theme="dark"] .room{filter:brightness(.88)}
 

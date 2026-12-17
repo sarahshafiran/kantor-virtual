@@ -62,7 +62,7 @@ function TaskRow({ t, onOpen, showWho }: { t: TaskView; onOpen: (id: string) => 
 const pixOf = (st: Desk["state"]): PixelState =>
   st === "working" ? "working" : st === "failed" ? "failed" : st === "break" ? "break" : st === "review" ? "review" : st === "ready" ? "ready" : "away";
 
-function DeskButton({ d, onOpen, onChat, walking }: { d: Desk; onOpen: () => void; onChat: () => void; walking?: boolean }) {
+function DeskButton({ d, onOpen, onChat, walking, unread = 0 }: { d: Desk; onOpen: () => void; onChat: () => void; walking?: boolean; unread?: number }) {
   const dim = d.state === "off" || d.state === "home" || d.state === "closed";
   return (
     <div className="deskwrap" data-desk={d.agentId}>
@@ -81,7 +81,11 @@ function DeskButton({ d, onOpen, onChat, walking }: { d: Desk; onOpen: () => voi
         <span className="who">{d.name}</span>
         <span className="model">{d.description ? d.description.split(/[.:]/)[0].slice(0, 40) : "AI agent"}</span>
       </button>
-      <button className="chatbtn" onClick={onChat} aria-label={`Chat with ${d.name}`} title={`Chat with ${d.name}`}><Px name="chat" /><span>chat</span></button>
+      <button className={`chatbtn ${unread ? "has-new" : ""}`} onClick={onChat}
+        aria-label={unread ? `Chat with ${d.name}: ${unread} new ${unread === 1 ? "reply" : "replies"}` : `Chat with ${d.name}`}
+        title={unread ? `${d.name} replied in chat` : `Chat with ${d.name}`}>
+        <Px name="chat" /><span>{unread ? "new reply" : "chat"}</span>{unread > 0 && <b className="cb-badge" aria-hidden>{unread}</b>}
+      </button>
     </div>
   );
 }
@@ -195,6 +199,16 @@ export default function OfficeView({ office, attention, people, seen, meId }: { 
   const [toast, setToast] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
+  // Unread chat replies per agent, so a desk's chat bubble shows when that agent has answered.
+  const [unread, setUnread] = useState<Record<string, number>>({});
+  const loadUnread = useCallback(() => {
+    fetch(`/api/chat?ws=${encodeURIComponent(office.workspaceId)}`).then(r => r.json()).then((j: { sessions?: { agentId: string; unread: number }[] }) => {
+      if (!j.sessions) return;
+      const m: Record<string, number> = {};
+      for (const s of j.sessions) if (s.unread > 0) m[s.agentId] = (m[s.agentId] ?? 0) + s.unread;
+      setUnread(m);
+    }).catch(() => {});
+  }, [office.workspaceId]);
   // Mark "I'm online" every 2 minutes while this tab is open and visible.
   useEffect(() => {
     const beat = () => { if (document.visibilityState === "visible") fetch("/api/presence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ws: office.workspaceId }) }).catch(() => {}); };
@@ -217,6 +231,12 @@ export default function OfficeView({ office, attention, people, seen, meId }: { 
     const t = setInterval(refresh, REFRESH_MS);
     return () => clearInterval(t);
   }, [refresh]);
+  // Check for chat replies on the same beat, and again right after a chat is closed (it was read there).
+  useEffect(() => {
+    if (chatWith) return;
+    loadUnread(); const t = setInterval(loadUnread, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [loadUnread, chatWith]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { if (openTask) setOpenTask(null); else { setOpenDesk(null); setOpenHuman(null); } } };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
@@ -302,14 +322,14 @@ export default function OfficeView({ office, attention, people, seen, meId }: { 
                 <div className="roomhead">
                   <div><h2>{r.icon ? <><Emo e={r.icon} /> </> : null}{r.name}</h2>{r.progress && <div className="sub">{r.progress}</div>}</div>
                 </div>
-                <div className="desks">{r.desks.map(d => <DeskButton key={d.agentId} d={d} onOpen={() => { setOpenDesk(d); setAdding(false); }} onChat={() => setChatWith(d)} walking={walkingIds.has(d.agentId)} />)}</div>
+                <div className="desks">{r.desks.map(d => <DeskButton key={d.agentId} d={d} onOpen={() => { setOpenDesk(d); setAdding(false); }} onChat={() => setChatWith(d)} walking={walkingIds.has(d.agentId)} unread={unread[d.agentId] ?? 0} />)}</div>
               </section>
             ))}
 
             {office.idleDesks.length > 0 && (
               <section className="room" aria-label="Lounge" style={width(office.idleDesks.length)}>
                 <div className="roomhead"><div><h2><Px name="lounge" /> Lounge</h2><div className="sub">Tasks without a project, and agents who aren&apos;t on a project right now</div></div></div>
-                <div className="desks">{office.idleDesks.map(d => <DeskButton key={d.agentId} d={d} onOpen={() => { setOpenDesk(d); setAdding(false); }} onChat={() => setChatWith(d)} walking={walkingIds.has(d.agentId)} />)}</div>
+                <div className="desks">{office.idleDesks.map(d => <DeskButton key={d.agentId} d={d} onOpen={() => { setOpenDesk(d); setAdding(false); }} onChat={() => setChatWith(d)} walking={walkingIds.has(d.agentId)} unread={unread[d.agentId] ?? 0} />)}</div>
               </section>
             )}
             <button className="newroom" onClick={() => setNewProject(true)}><Px name="plus" /> New project<small>adds a new room to the office</small></button>
@@ -421,7 +441,8 @@ export default function OfficeView({ office, attention, people, seen, meId }: { 
       {mika && !chatWith && !openDesk && !openTask && !openHuman && (
         <button className="mikafab" onClick={() => setChatWith(mika)} aria-label={`Chat with ${MANAGER}, the office manager`}>
           <span className="mf-av">{mika.avatar ? <img src={mika.avatar} alt="" /> : <Emo e={mika.emoji ?? "🦄"} />}</span>
-          <span className="mf-txt"><b>Ask {MANAGER}</b><small>ideas, tasks, new agents</small></span>
+          <span className="mf-txt"><b>Ask {MANAGER}</b><small>{unread[mika.agentId] ? `${MANAGER} replied — open chat` : "ideas, tasks, new agents"}</small></span>
+          {unread[mika.agentId] > 0 && <b className="cb-badge" aria-label={`${unread[mika.agentId]} new`}>{unread[mika.agentId]}</b>}
         </button>
       )}
       {newProject && <NewProject ws={office.workspaceId}
