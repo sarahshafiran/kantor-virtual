@@ -64,6 +64,10 @@ export async function startBot(phone?: string) {
   if (!W) { box.state = { status: "missing" }; return box.state; }
   const pair = phone ? normalizePhone(phone) : null;
   if (!pair && !hasSession()) throw new Error("Write the assistant's WhatsApp number first.");
+  // A failed start leaves its hidden Chrome running and holding the login folder, so the next start hangs:
+  // close the old one first.
+  if (box.client) { const old = box.client; box.client = null; await old.destroy().catch(() => {}); }
+  await new Promise<void>(r => execFile("pkill", ["-f", `user-data-dir=${join(SESSION, "session")}`], () => r()));
   box.state = { status: "starting" };
   const client = new W.Client({
     authStrategy: new W.LocalAuth({ dataPath: SESSION }),
