@@ -203,9 +203,20 @@ async function reconnect() {
 export async function botGroups() {
   const c = box.client;
   if (!c || box.state.status !== "ready") throw new Error("The assistant's WhatsApp isn't connected.");
-  return (await c.getChats()).filter(x => x.isGroup)
-    .map(x => ({ id: x.id._serialized, name: x.name ?? "Group", size: (x.groupMetadata?.participants ?? x.participants ?? []).length }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // Read groups straight from WhatsApp Web's chat list. The library's getChats() breaks on current WhatsApp Web
+  // builds (it failed with a one-letter error, "r"), so it is only the fallback.
+  const page = (c as unknown as { pupPage?: { evaluate<T>(f: () => T): Promise<T> } | null }).pupPage;
+  type G = { id: string; name: string; size: number };
+  const direct = await page?.evaluate((): G[] | null => {
+    try {
+      const w = window as unknown as { require(m: string): { Chat: { getModelsArray(): { id?: { server?: string; _serialized: string }; formattedTitle?: string; name?: string; groupMetadata?: { participants?: { length: number } } }[] } } };
+      return w.require("WAWebCollections").Chat.getModelsArray().filter(ch => ch.id?.server === "g.us")
+        .map(ch => ({ id: ch.id!._serialized, name: ch.formattedTitle || ch.name || "Group", size: ch.groupMetadata?.participants?.length ?? 0 }));
+    } catch { return null; }
+  }).catch(() => null);
+  const list: G[] = direct ?? (await c.getChats()).filter(x => x.isGroup)
+    .map(x => ({ id: x.id._serialized, name: x.name ?? "Group", size: (x.groupMetadata?.participants ?? x.participants ?? []).length }));
+  return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Send one message from the assistant's number. Messages go out one at a time, at least 20 seconds apart. */

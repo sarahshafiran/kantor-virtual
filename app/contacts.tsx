@@ -124,7 +124,7 @@ function Groups() {
             return (
               <li key={g.id}>
                 <span className="rm-ic"><Px name="team" /></span>
-                <span className="rm-t"><b>{g.name}</b><small>{g.size ? `${g.size} members` : "Group"}{saved && saved.name !== g.name ? ` · saved as ${saved.name}` : ""}</small></span>
+                <span className="rm-t"><b>{g.name}</b><small>{g.size ? `${g.size} ${g.size === 1 ? "member" : "members"}` : "Group"}{saved && saved.name !== g.name ? ` · saved as ${saved.name}` : ""}</small></span>
                 {saved ? <span className="hint"><Px name="done" /> Saved</span> : <button className="btn sm" onClick={() => save(g)}><Px name="plus" /> Save</button>}
               </li>
             );
