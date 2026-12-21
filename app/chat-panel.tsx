@@ -6,7 +6,7 @@ import { GrowText } from "./auto-grow";
 import { useDraft, writeDraft } from "./drafts";
 import remarkGfm from "remark-gfm";
 import FilePicker, { uploadAll } from "./file-picker";
-import FilePreview from "./file-preview";
+import { FileCarousel } from "./file-preview";
 import { Px, Emo, PxSpan, rehypePx, type PxName } from "./pixel-icon";
 
 type Session = { id: string; agentId: string; title: string; updatedAt: string; unread: number; last: string };
@@ -194,7 +194,7 @@ export default function ChatPanel({ ws, agent: start, laptopOn, onClose, onMakeT
                   <div className="from"><span>{m.mine ? "You" : <>{agent.emoji ? <Emo e={agent.emoji} /> : null} {agent.name}</>}</span><span>{m.when}</span></div>
                   {m.text && <div className="md">{md(m.text)}</div>}
                   {m.failed && <div className="note bad">{m.failed}</div>}
-                  {m.files.map(f => <FilePreview key={f.id} f={f} />)}
+                  <FileCarousel files={m.files} />
                 </div>
               ))}
               {sending !== null && <div className="msg me sending"><div className="from"><span>You</span><span><span className="spinner sm" /> sending…</span></div>{sending && <div className="md">{md(sending)}</div>}</div>}

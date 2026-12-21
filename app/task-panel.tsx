@@ -7,7 +7,7 @@ import { WaPre, WaTask } from "./wa-card";
 import remarkGfm from "remark-gfm";
 import type { TaskDetail } from "@/lib/detail";
 import FilePicker, { uploadAll } from "./file-picker";
-import FilePreview, { kindOf, ICON } from "./file-preview";
+import { FileCarousel, kindOf, ICON } from "./file-preview";
 import { Px, Emo, PxText, PxSpan, rehypePx } from "./pixel-icon";
 import MentionBox, { mentionLink, keepMentionUrl } from "./mention-box";
 import { encodeMentions, type Mentionable } from "@/lib/mentions";
@@ -172,7 +172,8 @@ export default function TaskPanel({ id, ws, onClose, onChanged }: { id: string; 
   const fresh = seen ? d.artifacts.filter(a => !seen.has(a.id)).length : 0;
   const canSend = !!text.trim() || files.length > 0 || answered > 0;
   const dg = d.digest;
-  const lastFilesMsg = [...d.messages].reverse().find(m => m.files.length > 0)?.id ?? null;
+  // The newest message with attachments gets the sliding preview, images and other files together.
+  const lastFilesMsg = [...d.messages].reverse().find(m => m.files.length > 0 || m.images.length > 0)?.id ?? null;
 
   return (
     <WaTask.Provider value={{ id, ws, title: d.title }}>
@@ -202,11 +203,11 @@ export default function TaskPanel({ id, ws, onClose, onChanged }: { id: string; 
                     <div className="from"><span>{m.emoji ? <><Emo e={m.emoji} /> </> : null}{m.who}</span><span>{m.when}</span></div>
                     {m.text && <div className="md">{md(m.text)}</div>}
                     {/* The newest files are previewed right here in the conversation, so revisions can be checked without leaving. */}
-                    {m.id === lastFilesMsg && m.files.map(f => <FilePreview key={f.id} f={f} />)}
-                    {(m.images.length > 0 || (m.files.length > 0 && m.id !== lastFilesMsg)) && (
+                    {m.id === lastFilesMsg && <FileCarousel files={[...m.images, ...m.files]} />}
+                    {m.id !== lastFilesMsg && (m.images.length > 0 || m.files.length > 0) && (
                       <div className="minifiles">
                         {m.images.map(f => <button key={f.id} className="mini-img" onClick={() => { setPick(f.id); setTab("files"); }} title={`View ${f.name}`}><img src={f.url} alt={f.name} /></button>)}
-                        {m.id !== lastFilesMsg && m.files.map(f => <button key={f.id} className="chip" onClick={() => { setPick(f.id); setTab("files"); }}><Px name="clip" /> {f.name}</button>)}
+                        {m.files.map(f => <button key={f.id} className="chip" onClick={() => { setPick(f.id); setTab("files"); }}><Px name="clip" /> {f.name}</button>)}
                       </div>
                     )}
                   </div>
@@ -256,7 +257,7 @@ export default function TaskPanel({ id, ws, onClose, onChanged }: { id: string; 
                     </button>
                   ))}
                 </div>
-                {(() => { const a = d.artifacts.find(x => x.id === (pick ?? d.artifacts[0].id)) ?? d.artifacts[0]; return <FilePreview key={a.id} f={a} />; })()}
+                {(() => { const at = Math.max(0, d.artifacts.findIndex(x => x.id === (pick ?? d.artifacts[0].id))); return <FileCarousel files={d.artifacts} index={at} onIndex={n => setPick(d.artifacts[n].id)} />; })()}
               </div>
             )}
             {tab === "brief" && <div className="md tp-brief">{md(d.brief)}</div>}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Px, PxSpan, rehypePx, type PxName } from "./pixel-icon";
@@ -72,28 +72,78 @@ function Body({ f, kind, tall }: { f: F; kind: Kind; tall?: boolean }) {
   return <p className="desc">This file can't be previewed here. Download it to open.</p>;
 }
 
+type Nav = { i: number; n: number; go: (step: number) => void };
+
+/** Swipe (touch) or a sideways trackpad scroll moves to the previous/next file. */
+function useSlide(nav?: Nav) {
+  const x0 = useRef<number | null>(null);
+  const wheelAt = useRef(0);
+  if (!nav || nav.n < 2) return {};
+  return {
+    onTouchStart: (e: React.TouchEvent) => { x0.current = e.touches[0].clientX; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (x0.current === null) return;
+      const dx = e.changedTouches[0].clientX - x0.current; x0.current = null;
+      if (Math.abs(dx) > 50) nav.go(dx < 0 ? 1 : -1);
+    },
+    onWheel: (e: React.WheelEvent) => {
+      if (Math.abs(e.deltaX) < 30 || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 2) return;
+      const now = Date.now(); if (now - wheelAt.current < 600) return;
+      wheelAt.current = now; nav.go(e.deltaX > 0 ? 1 : -1);
+    },
+  };
+}
+
+function Arrows({ nav }: { nav?: Nav }) {
+  if (!nav || nav.n < 2) return null;
+  return (
+    <span className="pv-nav">
+      <button type="button" className="btn sm" onClick={() => nav.go(-1)} disabled={nav.i === 0} aria-label="Previous file">‹</button>
+      <span className="pv-count" aria-live="polite">{nav.i + 1} / {nav.n}</span>
+      <button type="button" className="btn sm" onClick={() => nav.go(1)} disabled={nav.i === nav.n - 1} aria-label="Next file">›</button>
+    </span>
+  );
+}
+
+/** Several attachments in one card: slide left/right (buttons, arrow keys in full view, swipe) instead of opening each one. */
+export function FileCarousel({ files, index, onIndex }: { files: F[]; index?: number; onIndex?: (i: number) => void }) {
+  const [own, setOwn] = useState(0);
+  const i = Math.min(Math.max(index ?? own, 0), files.length - 1);
+  const go = (step: number) => { const n = Math.min(Math.max(i + step, 0), files.length - 1); setOwn(n); onIndex?.(n); };
+  if (!files.length) return null;
+  if (files.length === 1) return <FilePreview f={files[0]} />;
+  return <FilePreview f={files[i]} nav={{ i, n: files.length, go }} />;
+}
+
 /** Kartu lampiran dengan pratinjau seperti di Claude: halaman web, tabel, dokumen, gambar, PDF. */
-export default function FilePreview({ f, startOpen }: { f: F; startOpen?: boolean }) {
+export default function FilePreview({ f, startOpen, nav }: { f: F; startOpen?: boolean; nav?: Nav }) {
   const kind = kindOf(f.name);
   const [open, setOpen] = useState(startOpen ?? (kind === "image" || kind === "html" || kind === "table" || kind === "doc" || OFFICE.includes(kind)));
   const [full, setFull] = useState(false);
+  const slide = useSlide(nav);
+  useEffect(() => {
+    if (!full || !nav || nav.n < 2) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "ArrowLeft") nav.go(-1); if (e.key === "ArrowRight") nav.go(1); };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [full, nav]);
   return (
     <div className="pv">
       <div className="pv-head">
         <span className="pv-name"><Px name={ICON[kind]} /> {f.name} <small>{LABEL[kind]}</small></span>
         <span className="pv-actions">
+          <Arrows nav={nav} />
           {kind !== "other" && <button className="btn sm" onClick={() => setOpen(!open)}>{open ? "Hide" : "View"}</button>}
           {kind !== "other" && <button className="btn sm" onClick={() => setFull(true)}>⤢ Expand</button>}
           <a className="btn sm" href={f.url} download={f.name}>Download</a>
         </span>
       </div>
-      {open && <div className="pv-body"><Body f={f} kind={kind} /></div>}
+      {open && <div className="pv-body" {...slide}><Body key={f.url} f={f} kind={kind} /></div>}
       {full && (
         <>
           <div className="scrim" style={{ zIndex: 40 }} onClick={() => setFull(false)} />
           <div className="modal pv-modal" role="dialog" aria-modal="true" aria-label={f.name} style={{ zIndex: 41 }}>
-            <div className="pv-head"><b><Px name={ICON[kind]} /> {f.name}</b><button className="x" onClick={() => setFull(false)} aria-label="Close"><Px name="close" size="1em" /></button></div>
-            <Body f={f} kind={kind} tall />
+            <div className="pv-head"><b><Px name={ICON[kind]} /> {f.name}</b><span className="pv-actions"><Arrows nav={nav} /><button className="x" onClick={() => setFull(false)} aria-label="Close"><Px name="close" size="1em" /></button></span></div>
+            <div className="pv-slide" {...slide}><Body key={f.url} f={f} kind={kind} tall /></div>
           </div>
         </>
       )}

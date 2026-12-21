@@ -1015,3 +1015,9 @@ svg.px{display:inline-block;vertical-align:-0.22em;flex:none;image-rendering:pix
 @media (hover:none){
   .desk:hover,.chatbtn:hover,.mikafab:hover,.ptab:hover,.mh-item:hover,.chatwith:hover,.kcard:hover,.btn:hover{transform:none}
 }
+
+/* Sliding through several attachments in one preview card */
+.pv-nav{display:inline-flex;align-items:center;gap:4px;margin-right:4px}
+.pv-nav .btn{min-width:30px;font-size:16px;line-height:1;padding:3px 8px}
+.pv-count{font:600 12px var(--f-display);min-width:38px;text-align:center}
+.pv-body,.pv-slide{touch-action:pan-y}
