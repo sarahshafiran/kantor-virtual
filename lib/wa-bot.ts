@@ -9,6 +9,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { normalizePhone, normalizeTarget, isGroup } from "./whatsapp";
 import { call_, workspace } from "./multica";
+import { telegram } from "./telegram";
 
 export type BotState = {
   status: "missing" | "off" | "starting" | "code" | "ready" | "error";
@@ -44,6 +45,19 @@ function pickChrome() {
   return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 }
 const CHROME = pickChrome();
+/** Present the hidden browser as the Chrome version it really is: WhatsApp Web stops fully loading for old versions,
+ *  and a fixed number would go stale as the browser is updated. */
+const CHROME_MAJOR = CHROME.match(/[-_/](\d{3})\.\d+\.\d+\.\d+/)?.[1] ?? "146";
+const USER_AGENT = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
+
+/** Tell Ara on Telegram once when the link needs her, not again until it has been working in between. */
+let alerted = false;
+function alertOnce(text: string) {
+  if (alerted) return; alerted = true;
+  const waiting = readQueue().filter(x => x.status === "waiting").length;
+  telegram(`📵 **WhatsApp asisten terputus.** ${text}${waiting ? `\n\n${waiting} pesan terjadwal menunggu dan akan terkirim begitu tersambung lagi.` : ""}`, "Ara")
+    .catch(() => {});
+}
 const GAP_MS = 20_000; // space messages out a little, like a person would
 
 let libError = "";
@@ -82,7 +96,7 @@ export async function startBot(phone?: string) {
   const client = new W.Client({
     authStrategy: new W.LocalAuth({ dataPath: SESSION }),
     // The library's default identity is Chrome 101 (2022); current WhatsApp Web no longer fully loads for it.
-    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+    userAgent: USER_AGENT,
     puppeteer: { headless: true, executablePath: existsSync(CHROME) ? CHROME : undefined, args: ["--no-sandbox"] },
     ...(pair && !hasSession() ? { pairWithPhoneNumber: { phoneNumber: pair, showNotification: true, intervalMs: 180_000 } } : {}),
   });
@@ -111,8 +125,10 @@ export async function startBot(phone?: string) {
   };
   // Never wait forever: if WhatsApp isn't ready (or showing a code) after 2 minutes, stop and say so.
   setTimeout(() => {
-    if (mine() && box.state.status === "starting")
+    if (mine() && box.state.status === "starting") {
+      alertOnce("Gagal menyala dalam 2 menit. Kantor akan mencoba lagi sendiri; kalau tetap terputus, buka Virtual Office → WhatsApp contacts → Try again.");
       void giveUp({ status: "error", error: "WhatsApp didn't finish starting within 2 minutes. This usually clears up on a second try: press Try again. If it keeps happening, check this laptop's internet." });
+    }
   }, 120_000);
   client.on("loading_screen", (pct) => { if (mine() && box.state.status === "starting") box.state = { ...box.state, step: `Loading chats… ${pct}%` }; });
   client.on("authenticated", () => { if (mine() && box.state.status === "starting") box.state = { ...box.state, step: "Logged in, loading chats…" }; });
@@ -121,11 +137,13 @@ export async function startBot(phone?: string) {
   client.on("qr", () => {
     if (pair) return;
     console.log("[whatsapp] logged out by WhatsApp, needs linking again");
+    alertOnce("WhatsApp mengeluarkan laptop dari nomor asisten. Buka Virtual Office → WhatsApp contacts, ketik nomor asisten, klik Connect, lalu masukkan kodenya di HP asisten (Linked devices → Link with phone number).");
     void giveUp({ status: "off", error: "WhatsApp logged this laptop out of the assistant's number. This happens when the phone removes the linked device, or the phone was offline for a long time. Type the assistant's number below and press Connect to link it again with a new code." }, true);
   });
   client.on("code", c => { box.state = { status: "code", code: String(c), phone: pair ?? undefined }; });
   client.on("ready", () => {
     box.state = { status: "ready", phone: client.info?.wid?.user, name: client.info?.pushname };
+    alerted = false;
     console.log("[whatsapp] connected as", client.info?.wid?.user);
   });
   client.on("auth_failure", m => { box.state = { status: "error", error: `WhatsApp refused the login: ${String(m)}` }; });
@@ -227,9 +245,31 @@ export function botSend(phone: string, text: string) {
   return p;
 }
 
-/** On app start: reconnect if the assistant's number was linked before. */
+/** On app start: reconnect if the assistant's number was linked before, then keep an eye on it. */
 export async function autoStartBot() {
   if (hasSession() && (await lib())) await startBot().catch(e => console.warn("[whatsapp]", String(e).slice(0, 200)));
+  watchBot();
+}
+
+/** Every 5 minutes: if the link quietly died (laptop slept, WhatsApp Web reloaded, a start failed), reconnect with the
+ *  saved login. A logged-out number can't be fixed here: that one needs Ara, and she gets a Telegram message. */
+function watchBot() {
+  const gg = globalThis as unknown as { __kantorWaWatch?: ReturnType<typeof setInterval> };
+  if (gg.__kantorWaWatch) return;
+  gg.__kantorWaWatch = setInterval(async () => {
+    try {
+      if (box.state.status === "ready" && box.client) {
+        const c = box.client;
+        const ok = await Promise.race([c.getState().then(st => st === "CONNECTED"), new Promise<boolean>(r => setTimeout(() => r(false), 30_000))]).catch(() => false);
+        if (ok || box.client !== c) return;
+        console.log("[whatsapp] health check failed, reconnecting");
+        await reconnect().catch(() => {});
+      } else if ((box.state.status === "off" || box.state.status === "error") && !box.client && hasSession()) {
+        console.log("[whatsapp] not connected, trying the saved login again");
+        await startBot().catch(() => {});
+      }
+    } catch { /* next round */ }
+  }, 5 * 60_000);
 }
 
 // ---- Scheduled messages: approved now, sent at a set time (data/wa-queue.json) ----
