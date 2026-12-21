@@ -22,7 +22,11 @@ function AssistantNumber() {
     const j = await (await fetch("/api/wa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", id }) })).json();
     if (j.error) setErr(j.error); else if (bot) setBot({ ...bot, queue: j.queue });
   }
-  async function act(action: "connect" | "disconnect") {
+  // Seconds since starting began, ticking while the page waits.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (bot?.status !== "starting") return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [bot?.status]);
+  const secs = bot?.since ? Math.max(0, Math.round((now - Date.parse(bot.since)) / 1000)) : 0;
+  async function act(action: "connect" | "disconnect" | "retry" | "stop-start") {
     if (action === "disconnect" && !confirm("Unlink the assistant's WhatsApp number from this computer?")) return;
     setBusy(true); setErr(null);
     try {
@@ -44,12 +48,24 @@ function AssistantNumber() {
       {(bot?.status === "off" || bot?.status === "error") && <>
         <p className="hint">Use a separate number (not your personal one). It is linked like WhatsApp Web, and nothing is sent until you press Approve &amp; send. This is not an official WhatsApp feature, so WhatsApp could block the number; keep it to a few messages a day.</p>
         {bot.error && <div className="note bad">{bot.error}</div>}
+        {bot.linked && <>
+          <p className="hint">The assistant&apos;s number is still saved on this laptop. Reconnect it without a new code:</p>
+          <button className="btn primary" disabled={busy} onClick={() => act("retry")}>{busy ? <span className="spinner sm" /> : <Px name="bolt" size="0.9em" />} Try again</button>
+          <p className="hint">Or link it again with a new code:</p>
+        </>}
         <div className="rm-when">
           <input className="input" aria-label="Assistant's WhatsApp number" placeholder="Assistant's number, e.g. 0812…" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} />
           <button className="btn primary" disabled={busy || !phone.trim()} onClick={() => act("connect")}>{busy ? <span className="spinner sm" /> : <Px name="bolt" size="0.9em" />} Connect</button>
         </div>
       </>}
-      {bot?.status === "starting" && <div className="loading"><span className="spinner sm" /> Starting WhatsApp… this takes up to a minute.</div>}
+      {bot?.status === "starting" && <>
+        <div className="loading" role="status"><span className="spinner sm" /> {bot.step ?? "Starting WhatsApp…"} <span className="muted">({secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`})</span></div>
+        <p className="hint">{secs < 60 ? "This usually takes under a minute." : "Taking longer than usual. It stops by itself after 2 minutes, or you can stop it now and try again."}</p>
+        <div className="rm-when">
+          <button className="btn sm" disabled={busy} onClick={() => act("stop-start")}>Cancel</button>
+          <button className="btn sm primary" disabled={busy} onClick={async () => { await act("stop-start"); await act("retry"); }}>Restart</button>
+        </div>
+      </>}
       {bot?.status === "code" && <>
         <p className="wa-code" aria-label="Pairing code">{bot.code?.replace(/^(.{4})(.{4})$/, "$1-$2")}</p>
         <ol className="wa-steps">
@@ -58,6 +74,7 @@ function AssistantNumber() {
           <li>Tap <b>Link with phone number instead</b> and type the code above.</li>
         </ol>
         <p className="hint">This page updates by itself once it&apos;s linked. The code changes every few minutes.</p>
+        <button className="btn sm" disabled={busy} onClick={() => act("stop-start")}>Cancel</button>
       </>}
       {err && <div className="note bad">{err}</div>}
       {!!bot?.queue?.length && <>

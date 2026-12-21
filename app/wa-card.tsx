@@ -36,7 +36,7 @@ export type Queued = { id: string; phone: string; name: string; text: string; at
 
 /** The task a card sits on (set by the task pop-up), so a message can wait for that task to be done. */
 export const WaTask = createContext<{ id: string; ws: string; title: string } | null>(null);
-export type Bot = { status: "missing" | "off" | "starting" | "code" | "ready" | "error"; code?: string; phone?: string; name?: string; error?: string; queue?: Queued[] };
+export type Bot = { status: "missing" | "off" | "starting" | "code" | "ready" | "error"; code?: string; phone?: string; name?: string; error?: string; since?: string; step?: string; linked?: boolean; queue?: Queued[] };
 let bot: Bot | null = null;
 const botSubs = new Set<(b: Bot) => void>();
 export function setBot(b: Bot) { bot = b; botSubs.forEach(f => f(b)); }

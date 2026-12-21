@@ -13,6 +13,10 @@ import { call_, workspace } from "./multica";
 export type BotState = {
   status: "missing" | "off" | "starting" | "code" | "ready" | "error";
   code?: string; phone?: string; name?: string; error?: string;
+  /** While starting: when it began and what it is doing now, so the page can show progress. */
+  since?: string; step?: string;
+  /** A login is saved on this computer, so "Try again" can reconnect without a new code. */
+  linked?: boolean;
 };
 type WaClient = {
   initialize(): Promise<void>; destroy(): Promise<void>; logout(): Promise<void>;
@@ -53,28 +57,56 @@ async function lib(): Promise<{ Client: new (o: object) => WaClient; LocalAuth: 
 export async function botState(): Promise<BotState> {
   if (box.state.status === "missing") box.state = { status: "off" };
   if (box.state.status === "off" && !(await lib())) return { status: "missing", error: libError };
-  return box.state;
+  return { ...box.state, linked: hasSession() };
 }
 export const hasSession = () => existsSync(SESSION);
 
 /** Start the bot. With `phone` (the bot's own number) and no saved login, WhatsApp gives an 8-character pairing code. */
 export async function startBot(phone?: string) {
-  if (box.client && box.state.status !== "error") return box.state;
+  const pair = phone ? normalizePhone(phone) : null;
+  if (box.client && box.state.status !== "error" && !(pair && box.state.status !== "ready")) return box.state;
   const W = await lib();
   if (!W) { box.state = { status: "missing" }; return box.state; }
-  const pair = phone ? normalizePhone(phone) : null;
+  // Typing the number and pressing Connect means "link with a new code"; "Try again" (no number) reuses the saved login.
+  if (pair && box.state.status !== "ready") {
+    if (box.client) { const old = box.client; box.client = null; await old.destroy().catch(() => {}); }
+    await new Promise<void>(r => execFile("pkill", ["-f", `user-data-dir=${join(SESSION, "session")}`], () => r()));
+    rmSync(SESSION, { recursive: true, force: true });
+  }
   if (!pair && !hasSession()) throw new Error("Write the assistant's WhatsApp number first.");
   // A failed start leaves its hidden Chrome running and holding the login folder, so the next start hangs:
   // close the old one first.
   if (box.client) { const old = box.client; box.client = null; await old.destroy().catch(() => {}); }
   await new Promise<void>(r => execFile("pkill", ["-f", `user-data-dir=${join(SESSION, "session")}`], () => r()));
-  box.state = { status: "starting" };
+  box.state = { status: "starting", since: new Date().toISOString(), step: "Opening WhatsApp Web…" };
   const client = new W.Client({
     authStrategy: new W.LocalAuth({ dataPath: SESSION }),
     puppeteer: { headless: true, executablePath: existsSync(CHROME) ? CHROME : undefined, args: ["--no-sandbox"] },
     ...(pair && !hasSession() ? { pairWithPhoneNumber: { phoneNumber: pair, showNotification: true, intervalMs: 180_000 } } : {}),
   });
   box.client = client;
+  const mine = () => box.client === client;
+  const giveUp = async (state: BotState, forgetLogin = false) => {
+    if (!mine()) return;
+    box.client = null; box.state = state;
+    await client.destroy().catch(() => {});
+    await new Promise<void>(r => execFile("pkill", ["-f", `user-data-dir=${join(SESSION, "session")}`], () => r()));
+    if (forgetLogin) rmSync(SESSION, { recursive: true, force: true });
+  };
+  // Never wait forever: if WhatsApp isn't ready (or showing a code) after 2 minutes, stop and say so.
+  setTimeout(() => {
+    if (mine() && box.state.status === "starting")
+      void giveUp({ status: "error", error: "WhatsApp didn't finish starting within 2 minutes. This usually clears up on a second try: press Try again. If it keeps happening, check this laptop's internet." });
+  }, 120_000);
+  client.on("loading_screen", (pct) => { if (mine() && box.state.status === "starting") box.state = { ...box.state, step: `Loading chats… ${pct}%` }; });
+  client.on("authenticated", () => { if (mine() && box.state.status === "starting") box.state = { ...box.state, step: "Logged in, loading chats…" }; });
+  // WhatsApp shows its login screen: the saved login no longer works (the phone removed this linked device,
+  // or was offline too long). Waiting won't help, so forget the dead login and ask for a new code.
+  client.on("qr", () => {
+    if (pair) return;
+    console.log("[whatsapp] logged out by WhatsApp, needs linking again");
+    void giveUp({ status: "off", error: "WhatsApp logged this laptop out of the assistant's number. This happens when the phone removes the linked device, or the phone was offline for a long time. Type the assistant's number below and press Connect to link it again with a new code." }, true);
+  });
   client.on("code", c => { box.state = { status: "code", code: String(c), phone: pair ?? undefined }; });
   client.on("ready", () => {
     box.state = { status: "ready", phone: client.info?.wid?.user, name: client.info?.pushname };
@@ -82,14 +114,25 @@ export async function startBot(phone?: string) {
   });
   client.on("auth_failure", m => { box.state = { status: "error", error: `WhatsApp refused the login: ${String(m)}` }; });
   client.on("disconnected", r => {
+    if (!mine()) return;
     box.state = { status: "off", error: `Disconnected (${String(r)}).` };
     box.client = null; client.destroy().catch(() => {});
   });
   client.initialize().catch(e => {
+    if (!mine()) return; // stopped on purpose (cancelled, timed out, or logged out): keep that message
     box.state = { status: "error", error: String(e instanceof Error ? e.message : e).slice(0, 300) };
     box.client = null;
   });
   return box.state;
+}
+
+/** Stop a start that is taking too long, keeping the saved login (unlike stopBot). */
+export async function cancelStart() {
+  const c = box.client; box.client = null;
+  if (c) await c.destroy().catch(() => {});
+  await new Promise<void>(r => execFile("pkill", ["-f", `user-data-dir=${join(SESSION, "session")}`], () => r()));
+  box.state = { status: "off" };
+  return botState();
 }
 
 /** Unlink the assistant's number from this computer. */

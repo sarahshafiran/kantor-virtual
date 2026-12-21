@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { botGroups, botState, startBot, stopBot, botSend, scheduleSend, cancelQueued, listQueue, runDueSends } from "@/lib/wa-bot";
+import { botGroups, botState, startBot, stopBot, cancelStart, botSend, scheduleSend, cancelQueued, listQueue, runDueSends } from "@/lib/wa-bot";
 import { zonedTime } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,8 @@ export async function POST(req: Request) {
   const b = (await req.json()) as { action?: string; phone?: string; text?: string; name?: string; date?: string; time?: string; id?: string; issueId?: string; ws?: string; title?: string };
   try {
     if (b.action === "connect") return NextResponse.json(await startBot(b.phone));
+    if (b.action === "retry") { await startBot(); return NextResponse.json(await botState()); }
+    if (b.action === "stop-start") return NextResponse.json(await cancelStart());
     if (b.action === "disconnect") { await stopBot(); return NextResponse.json(await botState()); }
     if (b.action === "send") {
       if (!b.text?.trim()) return fail("The message is empty.", 400);
