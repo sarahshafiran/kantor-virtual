@@ -81,10 +81,26 @@ export async function startBot(phone?: string) {
   box.state = { status: "starting", since: new Date().toISOString(), step: "Opening WhatsApp Web…" };
   const client = new W.Client({
     authStrategy: new W.LocalAuth({ dataPath: SESSION }),
+    // The library's default identity is Chrome 101 (2022); current WhatsApp Web no longer fully loads for it.
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
     puppeteer: { headless: true, executablePath: existsSync(CHROME) ? CHROME : undefined, args: ["--no-sandbox"] },
     ...(pair && !hasSession() ? { pairWithPhoneNumber: { phoneNumber: pair, showNotification: true, intervalMs: 180_000 } } : {}),
   });
   box.client = client;
+  // whatsapp-web.js asks WhatsApp Web for its connection module as soon as the page reports a version, but newer
+  // WhatsApp Web builds load that module a moment later, so the library crashed with "Cannot read properties of null
+  // (reading 'Socket')". Wait (up to a minute) for the module before letting the library carry on.
+  const lc = client as unknown as { inject: () => Promise<unknown>; pupPage?: { evaluate(js: string): Promise<unknown> } | null };
+  const inject = lc.inject.bind(client);
+  lc.inject = async () => {
+    const until = Date.now() + 60_000;
+    while (Date.now() < until) {
+      const ok = await lc.pupPage?.evaluate("(() => { try { return !!window.require('WAWebSocketModel')?.Socket } catch { return false } })()").catch(() => false);
+      if (ok) break;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    return inject();
+  };
   const mine = () => box.client === client;
   const giveUp = async (state: BotState, forgetLogin = false) => {
     if (!mine()) return;
