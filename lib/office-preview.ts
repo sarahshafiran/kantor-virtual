@@ -108,6 +108,38 @@ export function pptxToHtml(buf: Buffer): string {
   const pct = (v: number, of: number) => `${(v / of * 100).toFixed(3)}%`;
   const fontCqw = (hundredthsPt: number) => `${(hundredthsPt / 100 / (W / 12700) * 100).toFixed(3)}cqw`;
 
+  /** Line height follows the text's own size (its largest run), not the box's default size. */
+  const lineSz = (p: string) => { const s = (p.match(/<a:rPr[^>]*>/g) ?? []).map(t => +(attr(t, "sz") ?? 0)); return s.length && s.every(Boolean) ? `font-size:${fontCqw(Math.max(...s))};` : ""; };
+  /** A PowerPoint table: column widths, row heights, cell fills and merged cells. */
+  const table = (frame: string) => {
+    const tbl = first(frame, "a:tbl"); const x = first(frame, "p:xfrm");
+    const off = /<a:off x="(-?\d+)" y="(-?\d+)"/.exec(x), ext = /<a:ext cx="(\d+)" cy="(\d+)"/.exec(x);
+    if (!tbl || !off || !ext) return "";
+    const cols = (tbl.match(/<a:gridCol [^>]*>/g) ?? []).map(c => +(attr(c, "w") ?? 0)); const sum = cols.reduce((a, b) => a + b, 0) || 1;
+    const rows = (tbl.match(/<a:tr[\s>][\s\S]*?<\/a:tr>/g) ?? []).map(tr => {
+      const h = +(attr(/<a:tr[^>]*>/.exec(tr)![0], "h") ?? 0);
+      const cells = (tr.match(/<a:tc(?:\s[^>]*)?\/>|<a:tc[\s>][\s\S]*?<\/a:tc>/g) ?? []).map(tc => {
+        const tag = /<a:tc[^>]*>/.exec(tc)![0];
+        if (attr(tag, "hMerge") === "1" || attr(tag, "vMerge") === "1") return "";
+        const pr = /<a:tcPr[^>]*>(?:[\s\S]*?<\/a:tcPr>)?/.exec(tc)?.[0] ?? "";
+        const fill = color(pr.replace(/<a:ln[LRTB][^>]*>[\s\S]*?<\/a:ln[LRTB]>/g, ""));
+        const span = (k: string, a: string) => { const v = attr(tag, k); return v ? ` ${a}="${+v || 1}"` : ""; };
+        const anchor = attr(pr, "anchor");
+        const body = blocks(first(tc, "a:txBody"), "a:p").map(p => {
+          const inner = (p.match(/<a:(r|fld)[\s>][\s\S]*?<\/a:\1>/g) ?? []).map(run => {
+            const rp = /<a:rPr[^>]*\/>|<a:rPr[^>]*>[\s\S]*?<\/a:rPr>/.exec(run)?.[0] ?? ""; const s = attr(rp, "sz"), c = color(rp);
+            return `<span style="${s ? `font-size:${fontCqw(+s)};` : ""}${attr(rp, "b") === "1" ? "font-weight:700;" : ""}${attr(rp, "i") === "1" ? "font-style:italic;" : ""}${c ? `color:${c}` : ""}">${esc(unesc((run.match(/<a:t>([\s\S]*?)<\/a:t>/) ?? [])[1] ?? ""))}</span>`;
+          }).join("");
+          const al = attr(/<a:pPr[^>]*>/.exec(p)?.[0] ?? "", "algn");
+          return inner ? `<p style="${lineSz(p)}${al === "ctr" ? "text-align:center" : al === "r" ? "text-align:right" : ""}">${inner}</p>` : "";
+        }).join("");
+        return `<td${span("gridSpan", "colspan")}${span("rowSpan", "rowspan")} style="${fill ? `background:${fill};` : ""}vertical-align:${anchor === "ctr" ? "middle" : anchor === "b" ? "bottom" : "top"}">${body}</td>`;
+      }).join("");
+      return `<tr style="height:${(h / W * 100).toFixed(3)}cqw">${cells}</tr>`;
+    }).join("");
+    return `<table class="tb" style="left:${pct(+off[1], W)};top:${pct(+off[2], H)};width:${pct(+ext[1] || sum, W)};font-size:${fontCqw(1800)}"><colgroup>${cols.map(c => `<col style="width:${pct(c, sum)}">`).join("")}</colgroup>${rows}</table>`;
+  };
+
   const html = slides.map((path, n) => {
     const xml = text(z, path); const r = rels(z, path);
     const layoutPath = [...r.values()].find(v => v.includes("slideLayouts/")) ?? "";
@@ -119,13 +151,14 @@ export function pptxToHtml(buf: Buffer): string {
     const parts: string[] = [];
     const tree = first(xml, "p:spTree");
     // Shapes and pictures in drawing order (groups are flattened; their own offset is ignored).
-    const items = tree.match(/<p:(sp|pic)[\s>][\s\S]*?<\/p:\1>/g) ?? [];
+    const items = tree.match(/<p:(sp|pic|graphicFrame)[\s>][\s\S]*?<\/p:\1>/g) ?? [];
     for (const it of items) {
       if (it.startsWith("<p:pic")) {
         const box = xfrmOf(it); const id = /r:embed="([^"]+)"/.exec(it)?.[1]; const src = id && r.get(id) ? dataUri(z, r.get(id)!) : null;
         if (box && src) parts.push(`<img src="${src}" style="left:${pct(box.x, W)};top:${pct(box.y, H)};width:${pct(box.w, W)};height:${pct(box.h, H)};object-fit:contain">`);
         continue;
       }
+      if (it.startsWith("<p:graphicFrame")) { const t = table(it); if (t) parts.push(t); continue; }
       const ph = phOf(it);
       const inherit = ph ? (findPh(layout, ph) ?? findPh(master, ph)) : null;
       const box = xfrmOf(it) ?? (inherit ? xfrmOf(inherit) : null);
@@ -144,18 +177,20 @@ export function pptxToHtml(buf: Buffer): string {
         const lvl = +(attr(/<a:pPr[^>]*>/.exec(p)?.[0] ?? "", "lvl") ?? 0);
         const algn = attr(/<a:pPr[^>]*>/.exec(p)?.[0] ?? "", "algn");
         const bullet = !isTitle && ph && ph.type === "body" && runs && !/<a:buNone\/>/.test(p);
-        return runs ? `<p style="margin-left:${lvl * 4}%;${algn === "ctr" ? "text-align:center;" : algn === "r" ? "text-align:right;" : ""}">${bullet ? "• " : ""}${runs}</p>` : "";
+        return runs ? `<p style="${lineSz(p)}margin-left:${lvl * 4}%;${algn === "ctr" ? "text-align:center;" : algn === "r" ? "text-align:right;" : ""}">${bullet ? "• " : ""}${runs}</p>` : "";
       }).join("");
       if (!box || (!paras && !fill)) continue;
-      const anchor = attr(/<a:bodyPr[^>]*>/.exec(body)?.[0] ?? "", "anchor");
-      parts.push(`<div class="t" style="left:${pct(box.x, W)};top:${pct(box.y, H)};width:${pct(box.w, W)};height:${pct(box.h, H)};font-size:${fontCqw(defSz)};${fill ? `background:${fill};` : ""}${isTitle ? "font-weight:700;" : ""}justify-content:${anchor === "ctr" ? "center" : anchor === "b" ? "flex-end" : "flex-start"}">${paras}</div>`);
+      const bp = /<a:bodyPr[^>]*>/.exec(body)?.[0] ?? ""; const anchor = attr(bp, "anchor");
+      const ins = (k: string, d: number) => `${(+(attr(bp, k) ?? d) / W * 100).toFixed(3)}cqw`;
+      parts.push(`<div class="t" style="padding:${ins("tIns", 45720)} ${ins("rIns", 91440)} ${ins("bIns", 45720)} ${ins("lIns", 91440)};left:${pct(box.x, W)};top:${pct(box.y, H)};width:${pct(box.w, W)};height:${pct(box.h, H)};font-size:${fontCqw(defSz)};${fill ? `background:${fill};` : ""}${isTitle ? "font-weight:700;" : ""}justify-content:${anchor === "ctr" ? "center" : anchor === "b" ? "flex-end" : "flex-start"}">${paras}</div>`);
     }
     return `<section><div class="n">Slide ${n + 1} of ${slides.length}</div><div class="s" style="aspect-ratio:${W}/${H};background:${bg}${bgImg ? ` url(${bgImg}) center/cover` : ""}">${parts.join("")}</div></section>`;
   }).join("");
   return PAGE(html || "<p>No slides found.</p>", `
 section{max-width:960px;margin:0 auto 18px}.n{font-size:12px;color:#666;margin:0 0 4px 2px}
 .s{position:relative;width:100%;container-type:inline-size;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.25);border-radius:4px}
-.s>*{position:absolute}.t{display:flex;flex-direction:column;overflow:hidden;padding:.6cqw .9cqw;line-height:1.2}
+.s>*{position:absolute}.t{display:flex;flex-direction:column;line-height:1.2}
+.tb{border-collapse:collapse;table-layout:fixed;line-height:1.2}.tb td{border:1px solid #d5d2dc;padding:.31cqw .62cqw;overflow-wrap:anywhere}.tb p{margin:0}
 .t p{margin:0 0 .25em}`);
 }
 

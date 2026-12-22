@@ -332,7 +332,7 @@ a.btn{text-decoration:none;display:inline-block}
 .pv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;flex-wrap:wrap}
 .pv-name{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
 .pv-name small{font-weight:400;color:var(--muted);margin-left:4px}
-.pv-actions{display:flex;gap:6px}
+.pv-actions{display:flex;gap:6px;flex-wrap:wrap}
 .pv-body{border-top:1px solid var(--line)}
 .pv-frame{width:100%;border:0;display:block}
 .pv-img{display:block;max-width:100%;margin:0 auto}
@@ -1021,3 +1021,5 @@ svg.px{display:inline-block;vertical-align:-0.22em;flex:none;image-rendering:pix
 .pv-nav .btn{min-width:30px;font-size:16px;line-height:1;padding:3px 8px}
 .pv-count{font:600 12px var(--f-display);min-width:38px;text-align:center}
 .pv-body,.pv-slide{touch-action:pan-y}
+
+.pv-err{color:var(--bad,#E8264B);font-size:13px;flex-basis:100%}

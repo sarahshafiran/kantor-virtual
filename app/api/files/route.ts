@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
-import { list, safePath, setupFolders, syncInfo, syncOutputs, clean, freeName, setLink } from "@/lib/knowledge";
+import { list, safePath, setupFolders, syncInfo, syncOutputs, clean, freeName, setLink, openableCopy } from "@/lib/knowledge";
 import { officeToHtml } from "@/lib/office-preview";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,12 @@ export async function POST(req: Request) {
     if (b.action === "sync") return NextResponse.json({ ok: true, message: await syncOutputs() });
     if (b.action === "link" || b.action === "unlink") return NextResponse.json({ ok: true, links: await setLink(String(b.key), String(b.path ?? ""), b.action === "link") });
     if (b.action === "setup") return NextResponse.json({ ok: true, log: await setupFolders() });
+    // An attachment from a task or chat: open its OneDrive copy in PowerPoint, Word, Preview…
+    if (b.action === "open-attachment") {
+      const p = await openableCopy(b.ws ? String(b.ws) : null, String(b.id ?? ""));
+      await new Promise<void>((ok, bad) => execFile("open", [p], e => (e ? bad(new Error("The Mac couldn't open this file. Is the app installed?")) : ok())));
+      return NextResponse.json({ ok: true, path: p });
+    }
     if (b.action === "open" || b.action === "reveal") {
       const { p } = safePath(String(b.path ?? ""));
       if (!existsSync(p)) throw new Error("That file is gone. Refresh the list.");

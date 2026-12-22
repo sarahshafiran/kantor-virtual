@@ -197,11 +197,58 @@ async function doSync() {
   }
   // Links and new agents may have changed meanwhile: only update what this run owns.
   const fresh = readMeta();
-  fresh.copied = { ...fresh.copied, ...m.copied };
+  fresh.copied = { ...m.copied, ...fresh.copied }; // a copy the person opened meanwhile stays the one we remember
   fresh.lastSync = started;
   fresh.lastResult = n ? `Copied ${n} new file${n === 1 ? "" : "s"}.` : "Up to date.";
   writeMeta(fresh);
   return fresh.lastResult;
+}
+
+/** File types that are safe to hand to the Mac's own apps (no scripts, installers or web pages). */
+const OPENABLE = /\.(pptx?|docx?|xlsx?|pdf|csv|tsv|txt|md|markdown|png|jpe?g|gif|webp|key|pages|numbers)$/i;
+
+/** The OneDrive copy of an attachment (from a task or a chat). Made on the spot if it isn't there yet, so edits are kept in OneDrive. */
+async function attachmentCopy(wsPick: string | null, id: string): Promise<string> {
+  if (!/^[\w-]+$/.test(id)) throw new Error("Unknown file.");
+  const root = filesRoot();
+  if (!root) throw new Error("No OneDrive folder found on this Mac. Open OneDrive and sign in first.");
+  const all = await workspaces();
+  const ws = all.find(w => w.id === wsPick || w.slug === wsPick);
+  if (!ws) throw new Error("Unknown workspace.");
+  const a = await call_<{ filename: string; uploader_type?: string; uploader_id?: string; issue_id?: string | null; chat_session_id?: string | null; created_at?: string }>("GET", `/api/attachments/${id}`, ws.id);
+  if (!OPENABLE.test(a.filename)) throw new Error("This kind of file can't be opened from here. Use Download instead.");
+  const m = readMeta();
+  const known = m.copied[id];
+  if (known && existsSync(join(root, known))) return join(root, known);
+  const res = await fileRaw(ws.id, id);
+  if (!res.ok) throw new Error(`Could not get the file (${res.status}).`);
+  const data = Buffer.from(await res.arrayBuffer());
+  const title = a.issue_id ? await call_<{ title: string }>("GET", `/api/issues/${a.issue_id}`, ws.id).then(i => i.title).catch(() => "Task files") : a.chat_session_id ? "Chat files" : "Task files";
+  const base = (a.uploader_type === "agent" && a.uploader_id && m.agents[a.uploader_id]) || sharedFolder(ws.name);
+  const day = (a.created_at ?? new Date().toISOString()).slice(0, 10);
+  // The agent may have saved the very same file in its Outputs folder itself: use that one instead of a second copy.
+  const own = join(root, base, "Outputs", clean(a.filename));
+  if (existsSync(own) && statSync(own).size === data.length && readFileSync(own).equals(data)) {
+    const now = readMeta(); now.copied[id] = relative(root, own); writeMeta(now);
+    return own;
+  }
+  const dir = join(root, base, "Outputs", clean(`${day} ${title}`.slice(0, 90)));
+  mkdirSync(dir, { recursive: true });
+  const name = freeName(dir, clean(a.filename));
+  const tmp = join(dir, `.${name}.part`);
+  writeFileSync(tmp, data);
+  renameSync(tmp, join(dir, name));
+  const fresh = readMeta();
+  fresh.copied[id] = relative(root, join(dir, name));
+  writeMeta(fresh);
+  return join(dir, name);
+}
+const copying = new Map<string, Promise<string>>();
+/** Two quick clicks share one copy. */
+export function openableCopy(wsPick: string | null, id: string) {
+  let p = copying.get(id);
+  if (!p) { p = attachmentCopy(wsPick, id).finally(() => copying.delete(id)); copying.set(id, p); }
+  return p;
 }
 
 // ---- Browsing (for the Knowledge page) ----

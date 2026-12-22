@@ -72,6 +72,35 @@ function Body({ f, kind, tall }: { f: F; kind: Kind; tall?: boolean }) {
   return <p className="desc">This file can't be previewed here. Download it to open.</p>;
 }
 
+const APP: Partial<Record<Kind, string>> = { slides: "PowerPoint", word: "Word", sheet: "Excel" };
+const LOCAL = /^\/api\/file\/([^/?]+)\?ws=([^&]+)/;
+
+/** Opens the attachment's OneDrive copy in the Mac's own app. Only on the laptop itself: elsewhere it would open on the wrong screen. */
+function OpenOnMac({ f, kind }: { f: F; kind: Kind }) {
+  const [here, setHere] = useState(false);
+  const [state, setState] = useState<"" | "busy" | "done">("");
+  const [err, setErr] = useState("");
+  useEffect(() => { setHere(["127.0.0.1", "localhost"].includes(location.hostname)); }, []);
+  const at = LOCAL.exec(f.url);
+  if (!here || !at || kind === "html" || kind === "other") return null;
+  const open = async () => {
+    setState("busy"); setErr("");
+    try {
+      const r = await fetch("/api/files", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open-attachment", id: at[1], ws: at[2] }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      setState("done"); setTimeout(() => setState(""), 4000);
+    } catch (e) { setState(""); setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  return (
+    <>
+      <button type="button" className="btn sm" onClick={open} disabled={state === "busy"} title="Opens the copy in OneDrive, so your edits are saved there">
+        {state === "busy" ? <><span className="spinner sm" /> Opening…</> : state === "done" ? "Opened" : `Open in ${APP[kind] ?? "app"}`}
+      </button>
+      {err && <span className="pv-err" role="alert">{err}</span>}
+    </>
+  );
+}
+
 type Nav = { i: number; n: number; go: (step: number) => void };
 
 /** Swipe (touch) or a sideways trackpad scroll moves to the previous/next file. */
@@ -134,6 +163,7 @@ export default function FilePreview({ f, startOpen, nav }: { f: F; startOpen?: b
           <Arrows nav={nav} />
           {kind !== "other" && <button className="btn sm" onClick={() => setOpen(!open)}>{open ? "Hide" : "View"}</button>}
           {kind !== "other" && <button className="btn sm" onClick={() => setFull(true)}>⤢ Expand</button>}
+          <OpenOnMac key={f.id} f={f} kind={kind} />
           <a className="btn sm" href={f.url} download={f.name}>Download</a>
         </span>
       </div>
@@ -142,7 +172,7 @@ export default function FilePreview({ f, startOpen, nav }: { f: F; startOpen?: b
         <>
           <div className="scrim" style={{ zIndex: 40 }} onClick={() => setFull(false)} />
           <div className="modal pv-modal" role="dialog" aria-modal="true" aria-label={f.name} style={{ zIndex: 41 }}>
-            <div className="pv-head"><b><Px name={ICON[kind]} /> {f.name}</b><span className="pv-actions"><Arrows nav={nav} /><button className="x" onClick={() => setFull(false)} aria-label="Close"><Px name="close" size="1em" /></button></span></div>
+            <div className="pv-head"><b><Px name={ICON[kind]} /> {f.name}</b><span className="pv-actions"><Arrows nav={nav} /><OpenOnMac key={f.id} f={f} kind={kind} /><button className="x" onClick={() => setFull(false)} aria-label="Close"><Px name="close" size="1em" /></button></span></div>
             <div className="pv-slide" {...slide}><Body key={f.url} f={f} kind={kind} tall /></div>
           </div>
         </>
